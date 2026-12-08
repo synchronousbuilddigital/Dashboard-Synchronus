@@ -13,7 +13,20 @@ import { ALL_PERMISSIONS, ROLE_PRESETS } from '../src/constants/permissions.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-await initDatabase();
+let dbReadyPromise = null;
+function ensureDbReady() {
+  if (!dbReadyPromise) {
+    dbReadyPromise = initDatabase().catch((err) => {
+      dbReadyPromise = null;
+      throw err;
+    });
+  }
+  return dbReadyPromise;
+}
+
+if (!process.env.VERCEL) {
+  await ensureDbReady();
+}
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -24,6 +37,16 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json({ limit: '2mb' }));
+
+// Ensure DB is initialized on Vercel serverless cold starts
+app.use('/api', async (_req, _res, next) => {
+  try {
+    await ensureDbReady();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ===================================================
 // MAPPERS (DB snake_case -> Frontend camelCase)
@@ -602,7 +625,7 @@ app.delete('/api/admin/users/:id', requireAuth, requireRole('ADMIN'), async (req
 // ===================================================
 app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const canViewAudit = req.user.role === 'ADMIN' || req.user.permissions?.includes('view_audit');
-  const [members, tasks, postRows, timeOffRows, reelRows, clientRows, attendanceRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows] = await Promise.all([
+  const [members, tasks, postRows, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
@@ -610,6 +633,7 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     queryAll('SELECT * FROM reels ORDER BY created_at DESC'),
     queryAll('SELECT * FROM clients ORDER BY created_at DESC'),
     queryAll('SELECT * FROM attendance ORDER BY id ASC'),
+    queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, member_name ASC'),
     canViewAudit ? queryAll('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50') : Promise.resolve([]),
     queryAll('SELECT * FROM calendar_events ORDER BY event_date ASC, id DESC'),
     queryAll('SELECT * FROM ad_campaigns ORDER BY start_date DESC, id DESC'),
@@ -626,6 +650,15 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     reels: reelRows.map(formatReel),
     clients: clientRows.map(formatClient),
     attendance: attendanceRows.map(formatAttendance),
+    attendanceLogs: attendanceLogsRows.map((l) => ({
+      id: l.id,
+      attendanceId: l.attendance_id,
+      name: l.member_name,
+      department: l.department,
+      date: l.date,
+      status: l.status,
+      checkIn: l.check_in
+    })),
     auditLogs,
     calendarEvents: eventRows.map(formatCalendarEvent),
     adCampaigns: adRows.map(formatAdCampaign),
@@ -1015,16 +1048,67 @@ app.post('/api/clients/:id/deliver', requireAuth, requirePermission('manage_bran
   const existing = await queryOne('SELECT * FROM clients WHERE id = ?', [id]);
   if (!existing) return res.status(404).json({ error: 'Client project not found' });
 
+  const isUndo = existing.status === 'DELIVERED';
+  const nextStatus = isUndo ? 'ACTIVE' : 'DELIVERED';
+  const nextLevel = isUndo ? existing.execution_level : 100;
+
   await execute(
-    `UPDATE clients SET execution_level = 100, status = 'DELIVERED', updated_at = ? WHERE id = ?`,
-    [new Date().toISOString(), id]
+    `UPDATE clients SET execution_level = ?, status = ?, updated_at = ? WHERE id = ?`,
+    [nextLevel, nextStatus, new Date().toISOString(), id]
   );
 
-  await logAudit({ actor: req.user, action: 'PROJECT_DELIVERED', entityType: 'CLIENT', entityId: id, details: `${existing.name} marked DELIVERED` });
+  await logAudit({
+    actor: req.user,
+    action: isUndo ? 'PROJECT_UNDELIVERED' : 'PROJECT_DELIVERED',
+    entityType: 'CLIENT',
+    entityId: id,
+    details: isUndo ? `${existing.name} reverted to ACTIVE` : `${existing.name} marked DELIVERED`
+  });
   broadcastEvent('data_changed', { entity: 'clients' });
 
   const updated = await queryOne('SELECT * FROM clients WHERE id = ?', [id]);
   res.json(formatClient(updated));
+});
+
+app.patch('/api/clients/:id', requireAuth, requirePermission('manage_brandsync'), async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM clients WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Client project not found' });
+
+  const b = req.body || {};
+  const nextLevel = b.executionLevel !== undefined ? Math.min(100, Math.max(0, Number(b.executionLevel))) : existing.execution_level;
+  await execute(
+    `UPDATE clients SET name = ?, type = ?, status = ?, execution_level = ?, est_completion = ?, budget = ?, lead = ?, due = ?, updated_at = ? WHERE id = ?`,
+    [
+      b.name ?? existing.name,
+      b.type ?? existing.type,
+      b.status ?? existing.status,
+      nextLevel,
+      b.estCompletion ?? existing.est_completion,
+      b.budget ?? existing.budget,
+      b.lead ?? existing.lead,
+      b.due ?? existing.due,
+      new Date().toISOString(),
+      id
+    ]
+  );
+
+  await logAudit({ actor: req.user, action: 'PROJECT_UPDATED', entityType: 'CLIENT', entityId: id, details: `Updated ${b.name ?? existing.name}` });
+  broadcastEvent('data_changed', { entity: 'clients' });
+
+  const updated = await queryOne('SELECT * FROM clients WHERE id = ?', [id]);
+  res.json(formatClient(updated));
+});
+
+app.delete('/api/clients/:id', requireAuth, requirePermission('manage_brandsync'), async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM clients WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Client project not found' });
+
+  await execute('DELETE FROM clients WHERE id = ?', [id]);
+  await logAudit({ actor: req.user, action: 'PROJECT_DELETED', entityType: 'CLIENT', entityId: id, details: `Deleted ${existing.name}` });
+  broadcastEvent('data_changed', { entity: 'clients' });
+  res.json({ ok: true });
 });
 
 // ===================================================
@@ -1058,6 +1142,51 @@ app.patch('/api/attendance/:id/status', requireAuth, async (req, res) => {
 
   const updated = await queryOne('SELECT * FROM attendance WHERE id = ?', [id]);
   res.json(formatAttendance(updated));
+});
+
+app.post('/api/attendance/mark', requireAuth, async (req, res) => {
+  const { attendanceId, name, department = '', date, status } = req.body || {};
+  if (!name || !date || !['PRESENT', 'ON LEAVE', 'ABSENT'].includes(status)) {
+    return res.status(400).json({ error: 'Name, valid date, and status are required' });
+  }
+  const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
+  if (dayOfWeek === 0) {
+    return res.status(400).json({ error: 'Sunday is a non-working day. Attendance is Monday to Saturday.' });
+  }
+
+  const checkIn = status === 'PRESENT'
+    ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '-';
+  const nowIso = new Date().toISOString();
+  const existingLog = await queryOne(
+    'SELECT * FROM attendance_logs WHERE lower(member_name) = lower(?) AND date = ?',
+    [name.trim(), date]
+  );
+
+  if (existingLog) {
+    await execute(
+      `UPDATE attendance_logs SET status = ?, check_in = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
+      [status, checkIn, req.user.name, nowIso, existingLog.id]
+    );
+  } else {
+    await execute(
+      `INSERT INTO attendance_logs (id, attendance_id, member_name, department, date, status, check_in, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [`al-${Date.now()}-${Math.floor(Math.random() * 1000)}`, attendanceId || name.trim(), name.trim(), department, date, status, checkIn, req.user.name, nowIso]
+    );
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (date === todayIso && attendanceId) {
+    await execute(
+      `UPDATE attendance SET status = ?, check_in = ?, date = ?, updated_at = ? WHERE id = ?`,
+      [status, checkIn, date, nowIso, attendanceId]
+    );
+  }
+
+  await logAudit({ actor: req.user, action: 'ATTENDANCE_MARKED', entityType: 'ATTENDANCE', entityId: name, details: `${name} -> ${status} (${date})` });
+  broadcastEvent('data_changed', { entity: 'attendance' });
+  res.json({ ok: true, name, date, status, checkIn });
 });
 
 // ===================================================
@@ -1407,6 +1536,10 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Synchronous Ops Backend (${dbType}) running on http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Synchronous Ops Backend (${dbType}) running on http://localhost:${PORT}`);
+  });
+}
+
+export default app;

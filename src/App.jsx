@@ -44,6 +44,7 @@ export default function App() {
   const [reels, setReels] = useState(initialReels);
   const [clients, setClients] = useState(initialClients);
   const [attendance, setAttendance] = useState(initialAttendance);
+  const [attendanceLogs, setAttendanceLogs] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [adCampaigns, setAdCampaigns] = useState(initialAdCampaigns);
   const [adDailyLogs, setAdDailyLogs] = useState(initialDailyTrackers);
@@ -68,6 +69,7 @@ export default function App() {
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [isReelModalOpen, setIsReelModalOpen] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [eventDefaultDate, setEventDefaultDate] = useState(null);
@@ -85,6 +87,7 @@ export default function App() {
       setReels(data.reels);
       setClients(data.clients);
       setAttendance(data.attendance);
+      if (data.attendanceLogs) setAttendanceLogs(data.attendanceLogs);
       setAuditLogs(data.auditLogs || []);
       if (data.calendarEvents) setCalendarEvents(data.calendarEvents);
       if (data.adCampaigns) setAdCampaigns(data.adCampaigns);
@@ -363,10 +366,49 @@ export default function App() {
   };
 
   const handleAddProject = async (projectData) => {
-    setClients(prev => [projectData, ...prev]);
+    const isEdit = Boolean(editingProject && editingProject.id);
+    if (isEdit) {
+      setClients(prev => prev.map(c => c.id === editingProject.id ? { ...c, ...projectData } : c));
+      setEditingProject(null);
+      if (backendOnline) {
+        try {
+          await api.updateProject(editingProject.id, projectData);
+          await loadFromBackend();
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    } else {
+      setClients(prev => [projectData, ...prev]);
+      if (backendOnline) {
+        try {
+          await api.addProject(projectData);
+          await loadFromBackend();
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    }
+  };
+
+  const handleDeleteClient = async (id) => {
+    setClients(prev => prev.filter(c => c.id !== id));
     if (backendOnline) {
       try {
-        await api.addProject(projectData);
+        await api.deleteProject(id);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleUpdateClientEstDate = async (id, estCompletion) => {
+    const cleanEst = String(estCompletion || '').trim() || 'EST. TBD';
+    setClients(prev => prev.map(c => (c.id === id ? { ...c, estCompletion: cleanEst } : c)));
+    if (backendOnline) {
+      try {
+        await api.updateProject(id, { estCompletion: cleanEst });
         await loadFromBackend();
       } catch (err) {
         console.error(err);
@@ -393,7 +435,11 @@ export default function App() {
   };
 
   const handleDeliverClient = async (id) => {
-    setClients(prev => prev.map(c => c.id === id ? { ...c, executionLevel: 100, status: 'DELIVERED' } : c));
+    setClients(prev => prev.map(c => {
+      if (c.id !== id) return c;
+      if (c.status === 'DELIVERED') return { ...c, status: 'ACTIVE' };
+      return { ...c, executionLevel: 100, status: 'DELIVERED' };
+    }));
     if (backendOnline) {
       try {
         await api.deliverProject(id);
@@ -409,6 +455,32 @@ export default function App() {
     if (backendOnline) {
       try {
         await api.toggleAttendance(id, newStatus);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleMarkDailyAttendance = async ({ attendanceId, name, department, date, status }) => {
+    const checkIn = status === 'PRESENT' ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-';
+    setAttendanceLogs((prev) => {
+      const idx = prev.findIndex((l) => l.name.toLowerCase() === name.toLowerCase() && l.date === date);
+      const entry = { id: `al-${Date.now()}`, attendanceId, name, department, date, status, checkIn };
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], ...entry };
+        return copy;
+      }
+      return [entry, ...prev];
+    });
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (date === todayIso && attendanceId) {
+      setAttendance(prev => prev.map(a => a.id === attendanceId ? { ...a, status, checkIn } : a));
+    }
+    if (backendOnline) {
+      try {
+        await api.markDailyAttendance({ attendanceId, name, department, date, status });
         await loadFromBackend();
       } catch (err) {
         console.error(err);
@@ -628,16 +700,23 @@ export default function App() {
     onOpenPostModal: () => setIsPostModalOpen(true),
     members,
     attendance,
+    attendanceLogs,
     onToggleAttendance: handleToggleAttendance,
+    onMarkDailyAttendance: handleMarkDailyAttendance,
     reels,
     onDeleteReel: handleDeleteReel,
     timeOffList,
     onUpdateTimeOffStatus: handleUpdateTimeOffStatus,
     onAddLeaveRequest: handleAddLeaveRequest,
     clients,
-    onOpenClientModal: () => setIsProjectModalOpen(true),
+    onOpenClientModal: (proj = null) => {
+      setEditingProject(proj && proj.id ? proj : null);
+      setIsProjectModalOpen(true);
+    },
+    onDeleteClient: handleDeleteClient,
     onIncreaseClientProgress: handleIncreaseClientProgress,
     onDeliverClient: handleDeliverClient,
+    onUpdateClientEstDate: handleUpdateClientEstDate,
     onOpenReelModal: () => setIsReelModalOpen(true),
     onOpenMemberModal: () => setIsMemberModalOpen(true),
     onDeleteMember: handleDeleteMember,
@@ -723,8 +802,9 @@ export default function App() {
 
       <AddProjectModal
         isOpen={isProjectModalOpen}
-        onClose={() => setIsProjectModalOpen(false)}
+        onClose={() => { setIsProjectModalOpen(false); setEditingProject(null); }}
         onAddProject={handleAddProject}
+        editProject={editingProject}
       />
 
       <TaskChatModal

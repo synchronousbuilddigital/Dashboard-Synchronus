@@ -2,41 +2,58 @@ import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { X } from 'lucide-react';
 
-export default function AddProjectModal({ isOpen, onClose, onAddProject }) {
-  const { themeMode, isDark } = useTheme();
-  const isEmber = themeMode === 'ember';
+export default function AddProjectModal({ isOpen, onClose, onAddProject, editProject = null }) {
+  const { isDark } = useTheme();
 
   const [name, setName] = useState('');
   const [type, setType] = useState('CUSTOM WEB APP');
   const [status, setStatus] = useState('IN PREP');
   const [executionLevel, setExecutionLevel] = useState(20);
+  const [estCompletion, setEstCompletion] = useState('EST. TBD');
   const [lead, setLead] = useState('Shash');
   const [budget, setBudget] = useState('$120,000');
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && editProject) {
+      setName(editProject.name || '');
+      setType(editProject.type || 'CUSTOM WEB APP');
+      setStatus(editProject.status || 'IN PREP');
+      setExecutionLevel(editProject.executionLevel ?? 20);
+      setEstCompletion(editProject.estCompletion || 'EST. TBD');
+      setLead(editProject.lead || 'Shash');
+      setBudget(editProject.budget || '$120,000');
+    } else if (isOpen) {
       setName('');
       setType('CUSTOM WEB APP');
       setStatus('IN PREP');
       setExecutionLevel(20);
+      setEstCompletion('EST. TBD');
       setLead('Shash');
       setBudget('$120,000');
     }
-  }, [isOpen]);
+  }, [isOpen, editProject]);
 
   if (!isOpen) return null;
+
+  const formatPickedDate = (isoVal) => {
+    if (!isoVal) return 'EST. TBD';
+    const d = new Date(`${isoVal}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return isoVal;
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUNE', 'JULY', 'AUG', 'SEPT', 'OCT', 'NOV', 'DEC'];
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name) return;
 
     onAddProject({
-      id: `c_${Date.now()}`,
+      id: editProject ? editProject.id : `c_${Date.now()}`,
       name,
       type,
       status,
-      executionLevel: Number(executionLevel) || 20,
-      estCompletion: 'EST. TBD',
+      executionLevel: Number(executionLevel) || 0,
+      estCompletion: estCompletion || 'EST. TBD',
       budget,
       lead
     });
@@ -57,7 +74,7 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject }) {
         </button>
 
         <h2 className="text-xl font-extrabold tracking-tight mb-4">
-          Add <span className="text-indigo-400">Brand Sync Unit</span>
+          {editProject ? 'Edit' : 'Add'} <span className="text-indigo-400">Brand Sync Unit</span>
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-semibold">
@@ -102,6 +119,7 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject }) {
                 <option value="IN PREP">IN PREP</option>
                 <option value="ACTIVE">ACTIVE</option>
                 <option value="COMPLETED">COMPLETED</option>
+                <option value="DELIVERED">DELIVERED</option>
               </select>
             </div>
 
@@ -148,12 +166,48 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject }) {
             </div>
           </div>
 
+          <div>
+            <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">EST. COMPLETION DATE</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={estCompletion}
+                onChange={e => setEstCompletion(e.target.value)}
+                placeholder="e.g. 15 JULY 2026 or EST. TBD"
+                className={`flex-1 p-3 rounded-2xl border outline-none font-bold ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                }`}
+              />
+              <input
+                type="date"
+                title="Pick calendar date"
+                onChange={e => {
+                  if (e.target.value) setEstCompletion(formatPickedDate(e.target.value));
+                }}
+                className={`w-11 p-2.5 rounded-2xl border outline-none cursor-pointer ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white [color-scheme:dark]' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setEstCompletion('EST. TBD')}
+                className={`px-3 py-3 rounded-2xl border text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  isDark
+                    ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
+                    : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                TBD
+              </button>
+            </div>
+          </div>
+
           <div className="pt-2">
             <button
               type="submit"
               className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-wider bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/25 transition-all active:scale-98"
             >
-              Create Unit
+              {editProject ? 'Save Changes' : 'Create Unit'}
             </button>
           </div>
         </form>

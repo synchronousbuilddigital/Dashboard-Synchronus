@@ -23,10 +23,13 @@ export default function GlassSidebar({
   currentUser,
   tasks = [],
   timeOffList = [],
+  adCampaigns = [],
   onOpenUserMenu
 }) {
   const [expanded, setExpanded] = useState(true);
   const [adsSubOpen, setAdsSubOpen] = useState(true);
+  const [companySubOpen, setCompanySubOpen] = useState(true);
+  const [platformSubOpen, setPlatformSubOpen] = useState(true);
   const searchInputRef = useRef(null);
 
   useEffect(() => {
@@ -54,12 +57,24 @@ export default function GlassSidebar({
     return null;
   };
 
-  const adsSubItems = [
-    { label: 'Meta Ads', dot: 'bg-indigo-400', view: { type: 'platform', key: 'Meta' } },
-    { label: 'Google Ads', dot: 'bg-emerald-400', view: { type: 'platform', key: 'Google' } },
-    { label: 'Bworth', dot: 'bg-amber-400', view: { type: 'company', key: 'Bworth' } },
-    { label: 'SEEMEE', dot: 'bg-purple-400', view: { type: 'company', key: 'SEEMEE' } }
-  ];
+  const companyColors = ['bg-amber-400', 'bg-purple-400', 'bg-sky-400', 'bg-rose-400', 'bg-teal-400'];
+  const platformColors = ['bg-indigo-400', 'bg-emerald-400', 'bg-orange-400', 'bg-cyan-400', 'bg-pink-400'];
+
+  const dynamicCompanies = Array.from(
+    new Set(['Bworth', 'SEEMEE', ...adCampaigns.map((c) => String(c.clientName || '').trim()).filter(Boolean)])
+  ).map((comp, idx) => ({
+    label: comp,
+    dot: companyColors[idx % companyColors.length],
+    view: { type: 'company', key: comp }
+  }));
+
+  const dynamicPlatforms = Array.from(
+    new Set(['Meta', 'Google', ...adCampaigns.map((c) => String(c.platform || '').trim()).filter(Boolean)])
+  ).map((plat, idx) => ({
+    label: plat.toLowerCase().includes('ads') ? plat : `${plat} Ads`,
+    dot: platformColors[idx % platformColors.length],
+    view: { type: 'platform', key: plat }
+  }));
 
   const isPaper = themeTemplate === 'paper-planner';
   const isNotes = themeTemplate === 'notes';
@@ -144,32 +159,96 @@ export default function GlassSidebar({
           </div>
         )}
 
-        {/* Expandable Sub-tree for Campaigns / Ads (Meta, Google, Bworth, SEEMEE) */}
+        {/* Expandable Sub-tree for Campaigns / Ads (Company & Platform dropdowns) */}
         {expanded && isAds && adsSubOpen && (
-          <div className={`ml-5 mt-1 pl-3 border-l space-y-1 ${
+          <div className={`ml-5 mt-1 pl-3 border-l space-y-1.5 ${
             isDark ? 'border-white/15' : 'border-black/10'
           }`}>
-            {adsSubItems.map((sub) => (
+            {/* Company Dropdown */}
+            <div>
               <button
-                key={sub.label}
                 type="button"
-                onClick={() => {
-                  if (onOpenCampaignDrilldown) {
-                    onOpenCampaignDrilldown(sub.view);
-                  } else {
-                    onSelectTab('Campaigns / Ads');
-                  }
-                }}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                onClick={() => setCompanySubOpen((v) => !v)}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
                   isDark
-                    ? 'text-zinc-300/80 hover:text-white hover:bg-white/[0.07]'
-                    : 'text-zinc-600 hover:text-zinc-950 hover:bg-black/[0.05]'
+                    ? 'text-zinc-200 hover:text-white hover:bg-white/[0.07]'
+                    : 'text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.05]'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${sub.dot}`} />
-                <span className="truncate">{sub.label}</span>
+                <span>Company</span>
+                {companySubOpen ? <ChevronUp className="w-3 h-3 opacity-60" /> : <ChevronDown className="w-3 h-3 opacity-60" />}
               </button>
-            ))}
+              {companySubOpen && (
+                <div className={`ml-2.5 mt-0.5 pl-2.5 border-l space-y-0.5 ${
+                  isDark ? 'border-white/10' : 'border-black/10'
+                }`}>
+                  {dynamicCompanies.map((sub) => (
+                    <button
+                      key={`comp-${sub.label}`}
+                      type="button"
+                      onClick={() => {
+                        if (onOpenCampaignDrilldown) {
+                          onOpenCampaignDrilldown(sub.view);
+                        } else {
+                          onSelectTab('Campaigns / Ads');
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                        isDark
+                          ? 'text-zinc-300/80 hover:text-white hover:bg-white/[0.07]'
+                          : 'text-zinc-600 hover:text-zinc-950 hover:bg-black/[0.05]'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sub.dot}`} />
+                      <span className="truncate">{sub.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Platform Dropdown */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setPlatformSubOpen((v) => !v)}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                  isDark
+                    ? 'text-zinc-200 hover:text-white hover:bg-white/[0.07]'
+                    : 'text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.05]'
+                }`}
+              >
+                <span>Platform</span>
+                {platformSubOpen ? <ChevronUp className="w-3 h-3 opacity-60" /> : <ChevronDown className="w-3 h-3 opacity-60" />}
+              </button>
+              {platformSubOpen && (
+                <div className={`ml-2.5 mt-0.5 pl-2.5 border-l space-y-0.5 ${
+                  isDark ? 'border-white/10' : 'border-black/10'
+                }`}>
+                  {dynamicPlatforms.map((sub) => (
+                    <button
+                      key={`plat-${sub.label}`}
+                      type="button"
+                      onClick={() => {
+                        if (onOpenCampaignDrilldown) {
+                          onOpenCampaignDrilldown(sub.view);
+                        } else {
+                          onSelectTab('Campaigns / Ads');
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                        isDark
+                          ? 'text-zinc-300/80 hover:text-white hover:bg-white/[0.07]'
+                          : 'text-zinc-600 hover:text-zinc-950 hover:bg-black/[0.05]'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sub.dot}`} />
+                      <span className="truncate">{sub.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -177,7 +256,7 @@ export default function GlassSidebar({
   };
 
   return (
-    <aside className={`relative shrink-0 transition-all duration-300 ease-out select-none ${
+    <aside className={`relative h-full shrink-0 transition-all duration-300 ease-out select-none ${
       expanded ? 'w-[260px]' : 'w-[68px]'
     }`}>
       {/* Subtle Ambient Glass Glow behind Sidebar (hidden in calm Paper Planner / Notes modes) */}
@@ -185,27 +264,28 @@ export default function GlassSidebar({
         <div className="pointer-events-none absolute -inset-1 rounded-[34px] bg-gradient-to-b from-indigo-500/20 via-purple-500/10 to-emerald-500/15 blur-xl opacity-70" />
       )}
 
+      {/* Floating Collapse / Expand Circular Button on Top-Right Edge (outside scroll box so never clipped) */}
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+        className={`absolute -right-3 top-6 z-30 w-6 h-6 rounded-full border flex items-center justify-center shadow-lg transition-transform hover:scale-110 ${
+          isDark
+            ? 'bg-[#242336] border-white/25 text-white'
+            : 'bg-white border-black/15 text-zinc-900'
+        }`}
+      >
+        {expanded ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+      </button>
+
       {/* Main Frosted Glass / Leather Container */}
-      <div className={`relative h-full min-h-[780px] flex flex-col justify-between backdrop-blur-2xl border transition-all duration-300 ${
+      <div className={`relative h-full min-h-0 overflow-y-auto no-scrollbar flex flex-col justify-between backdrop-blur-2xl border transition-all duration-300 ${
         expanded ? 'rounded-[28px] p-3.5' : 'rounded-[34px] p-2.5'
       } ${glassShell}`}>
         {/* Subtle Stitched Leather Inner Trim in Notes Mode */}
         {isNotes && (
           <div className="pointer-events-none absolute inset-2 rounded-[22px] border border-dashed border-[#7a5b48]/40" />
         )}
-        {/* Floating Collapse / Expand Circular Button on Top-Right Edge */}
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
-          className={`absolute -right-3 top-6 z-20 w-6 h-6 rounded-full border flex items-center justify-center shadow-lg transition-transform hover:scale-110 ${
-            isDark
-              ? 'bg-[#242336] border-white/25 text-white'
-              : 'bg-white border-black/15 text-zinc-900'
-          }`}
-        >
-          {expanded ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-        </button>
 
         {/* TOP SECTION: Brand + Search + Navigation Groups */}
         <div className="space-y-3.5">

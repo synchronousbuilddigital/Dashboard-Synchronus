@@ -496,18 +496,56 @@ export default function CampaignsAdsView({
   const cellBorder = isDark ? 'border-white/10' : 'border-zinc-200';
 
   const availableSheets = useMemo(() => {
-    const sheets = [
-      { id: 'campaigns', label: '1. Ad Campaign Report' },
-      { id: 'daily', label: '2. Daily Trackers' }
+    const all = [
+      { id: 'campaigns', sheet: 'campaigns', label: '1. Bworth & SEEMEE Report' },
+      { id: 'funnel', sheet: 'funnel', label: '2. SEEMEE Funnel', company: 'SEEMEE', platform: 'Meta' },
+      { id: 'daily-g3', sheet: 'daily', label: '3. Google - BWORTH App-3', campaignName: 'App promotion- BWORTH App-3', platform: 'Google', company: 'Bworth', objective: 'App installs', budget: '₹500.00', location: 'New Delhi' },
+      { id: 'daily-msep', sheet: 'daily', label: '4. Meta - BWORTH App Promo Sep', campaignName: 'BWORTH App promotion september', platform: 'Meta', company: 'Bworth', objective: 'Brand Promotion', budget: '₹500.00', location: 'All India' },
+      { id: 'daily-mbt', sheet: 'daily', label: '5. Meta - BWorth Sales Traffic', campaignName: 'BWORTH Traffic Campaign', platform: 'Meta', company: 'Bworth', objective: 'Brand Promotion', budget: '₹500.00', location: 'All India' },
+      { id: 'daily-ss2', sheet: 'daily', label: '6. Meta - SEEMEE Sales 2', campaignName: 'SEEMEE sales 2', platform: 'Meta', company: 'SEEMEE', objective: 'Sales', budget: '₹500.00', location: 'All India' },
+      { id: 'daily-gpmax', sheet: 'daily', label: '7. Google - SEEMEE Perf Max', campaignName: 'SEEMEE - Sales-Performance Max', platform: 'Google', company: 'SEEMEE', objective: 'Sales', budget: '₹500.00', location: 'All India' },
+      { id: 'daily-soct', sheet: 'daily', label: '8. Meta - SEEMEE Sales Oct', campaignName: 'SEEMEE Sales Campaign october', platform: 'Meta', company: 'SEEMEE', objective: 'Brand Promotion', budget: '₹500.00', location: 'All India' },
+      { id: 'acquisition', sheet: 'acquisition', label: '9. Act Down (Acquisition)', company: 'Bworth', platform: 'Google' }
     ];
-    if (!selectedView || (selectedView.type === 'company' && selectedView.key.toUpperCase() === 'SEEMEE') || (selectedView.type === 'platform' && selectedView.key === 'Meta')) {
-      sheets.push({ id: 'funnel', label: '3. SEEMEE Funnel' });
-    }
-    if (!selectedView || (selectedView.type === 'company' && selectedView.key.toLowerCase() === 'bworth') || (selectedView.type === 'platform' && selectedView.key === 'Google')) {
-      sheets.push({ id: 'acquisition', label: '4. App Acquisition & Rollouts' });
-    }
-    return sheets;
+    if (!selectedView) return all;
+    return all.filter((sh) => {
+      if (sh.id === 'campaigns') return true;
+      if (selectedView.type === 'company') {
+        return !sh.company || sh.company.toLowerCase() === selectedView.key.toLowerCase();
+      }
+      return !sh.platform || sh.platform.toLowerCase() === selectedView.key.toLowerCase();
+    });
   }, [selectedView]);
+
+  const activeTrackerMeta = useMemo(() => {
+    if (activeSheet !== 'daily') return null;
+    const match = availableSheets.find((s) => s.sheet === 'daily' && s.campaignName === dailyCampaignFilter);
+    const rows = filteredDaily;
+    const spend = rows.reduce((s, r) => s + Number(r.spend || 0), 0);
+    const impressions = rows.reduce((s, r) => s + Number(r.impressions || 0), 0);
+    const reach = rows.reduce((s, r) => s + Number(r.reach || 0), 0);
+    const clicks = rows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+    const conversions = rows.reduce((s, r) => s + Number(r.conversions || 0), 0);
+    const ctr = impressions > 0 ? ((clicks / impressions) * 100).toFixed(2) : '0.00';
+    const cpc = clicks > 0 ? (spend / clicks).toFixed(2) : '0.00';
+    return {
+      title: match
+        ? `${match.platform} Ads Campaign Tracker — ${match.campaignName}`
+        : `Daily Campaign Trackers (${dailyCampaignFilter === 'ALL' ? 'All Campaigns' : dailyCampaignFilter})`,
+      platform: match ? `${match.platform} Ads` : 'All Platforms',
+      campaignName: match ? match.campaignName : (dailyCampaignFilter === 'ALL' ? 'All Tracked Campaigns' : dailyCampaignFilter),
+      objective: match?.objective || 'Multi-Objective',
+      budget: match?.budget || '₹500.00',
+      location: match?.location || 'All India',
+      spend,
+      impressions,
+      reach,
+      clicks,
+      conversions,
+      ctr,
+      cpc
+    };
+  }, [activeSheet, availableSheets, dailyCampaignFilter, filteredDaily]);
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-300">
@@ -942,18 +980,29 @@ export default function CampaignsAdsView({
       {/* Excel Sheet Tabs + Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className={`flex items-center p-1 rounded-full border overflow-x-auto max-w-full ${pillSurface}`}>
-          {availableSheets.map((sh) => (
-            <button
-              key={sh.id}
-              onClick={() => setActiveSheet(sh.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs flex items-center gap-1.5 whitespace-nowrap transition-all ${
-                activeSheet === sh.id ? activePill : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              <span>{sh.label}</span>
-            </button>
-          ))}
+          {availableSheets.map((sh) => {
+            const isTabActive =
+              sh.sheet === 'daily'
+                ? activeSheet === 'daily' && dailyCampaignFilter === sh.campaignName
+                : activeSheet === sh.sheet;
+            return (
+              <button
+                key={sh.id}
+                onClick={() => {
+                  setActiveSheet(sh.sheet);
+                  if (sh.sheet === 'daily' && sh.campaignName) {
+                    setDailyCampaignFilter(sh.campaignName);
+                  }
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                  isTabActive ? activePill : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>{sh.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {activeSheet === 'campaigns' && !selectedView && (
@@ -1105,10 +1154,57 @@ export default function CampaignsAdsView({
       )}
 
       {/* =================================================== */}
-      {/* SHEET 2: DAILY CAMPAIGN TRACKERS (EXACT CSV)        */}
+      {/* SHEET 2: DAILY CAMPAIGN TRACKERS (EXACT EXCEL VIEW) */}
       {/* =================================================== */}
       {activeSheet === 'daily' && (
         <div className={`rounded-3xl border shadow-xl overflow-hidden ${cardSurface}`}>
+          {/* Exact Excel Campaign Tracker Header + 6-KPI Strip */}
+          {activeTrackerMeta && (
+            <div className={`border-b ${cellBorder}`}>
+              <div className="px-5 py-3 bg-[#1a73e8] text-white font-extrabold text-sm tracking-tight flex flex-wrap items-center justify-between gap-2">
+                <span>{activeTrackerMeta.title}</span>
+                <span className="text-[11px] font-mono opacity-90">{filteredDaily.length} logged days</span>
+              </div>
+              <div className={`px-5 py-2.5 text-[11px] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 border-b ${cellBorder} ${
+                isDark ? 'bg-[#13141c]' : 'bg-[#f6f8f9]'
+              }`}>
+                <div><span className="text-zinc-400 font-bold">Platform:</span> <strong>{activeTrackerMeta.platform}</strong></div>
+                <div className="truncate"><span className="text-zinc-400 font-bold">Campaign:</span> <strong>{activeTrackerMeta.campaignName}</strong></div>
+                <div><span className="text-zinc-400 font-bold">Objective:</span> <strong>{activeTrackerMeta.objective}</strong></div>
+                <div><span className="text-zinc-400 font-bold">Daily Budget:</span> <strong className="font-mono">{activeTrackerMeta.budget}</strong></div>
+                <div><span className="text-zinc-400 font-bold">Location:</span> <strong>{activeTrackerMeta.location}</strong></div>
+                <div><span className="text-zinc-400 font-bold">Currency:</span> <strong>INR (₹)</strong></div>
+              </div>
+              <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x ${cellBorder} ${
+                isDark ? 'bg-[#181924]' : 'bg-[#edf2f9]'
+              }`}>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] font-extrabold uppercase text-sky-400">Total Spend</div>
+                  <div className="text-base font-black font-mono mt-0.5">₹{activeTrackerMeta.spend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] font-extrabold uppercase text-sky-400">Total Impressions</div>
+                  <div className="text-base font-black font-mono mt-0.5">{activeTrackerMeta.impressions.toLocaleString('en-IN')}</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] font-extrabold uppercase text-sky-400">Total Reach</div>
+                  <div className="text-base font-black font-mono mt-0.5">{activeTrackerMeta.reach.toLocaleString('en-IN')}</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] font-extrabold uppercase text-sky-400">Total Clicks</div>
+                  <div className="text-base font-black font-mono mt-0.5">{activeTrackerMeta.clicks.toLocaleString('en-IN')}</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] font-extrabold uppercase text-sky-400">Overall CTR</div>
+                  <div className="text-base font-black font-mono mt-0.5">{activeTrackerMeta.ctr}%</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] font-extrabold uppercase text-sky-400">Avg. CPC</div>
+                  <div className="text-base font-black font-mono mt-0.5">₹{activeTrackerMeta.cpc}</div>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[1400px]">
               <thead>

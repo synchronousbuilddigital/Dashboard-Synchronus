@@ -67,11 +67,14 @@ export const api = {
 
   // Clients / Brand Sync
   addProject: (payload) => request('/api/clients', { method: 'POST', body: JSON.stringify(payload) }),
+  updateProject: (id, payload) => request(`/api/clients/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteProject: (id) => request(`/api/clients/${id}`, { method: 'DELETE' }),
   increaseProjectProgress: (id, delta = 10) => request(`/api/clients/${id}/progress`, { method: 'POST', body: JSON.stringify({ delta }) }),
   deliverProject: (id) => request(`/api/clients/${id}/deliver`, { method: 'POST' }),
 
   // Attendance
   toggleAttendance: (id, status) => request(`/api/attendance/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  markDailyAttendance: (payload) => request('/api/attendance/mark', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Calendar Events
   addCalendarEvent: (payload) => request('/api/calendar-events', { method: 'POST', body: JSON.stringify(payload) }),

@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { X, Calendar, Clock } from 'lucide-react';
+import { getLocalIsoDate } from './DatePickerField';
 
 export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
-  const { themeMode, isDark } = useTheme();
-  const isEmber = themeMode === 'ember';
+  const { isDark } = useTheme();
 
   const [company, setCompany] = useState('BoxFox');
   const [contentId, setContentId] = useState('SYN50');
-  const [scheduledDate, setScheduledDate] = useState('2026-06-18');
-  const [postType, setPostType] = useState('Static Post');
+  const [scheduledDate, setScheduledDate] = useState(() => getLocalIsoDate());
+  const [postType, setPostType] = useState('STATIC');
   const [postingTime, setPostingTime] = useState('11:00 AM');
 
   if (!isOpen) return null;
@@ -31,17 +31,21 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
     e.preventDefault();
     const formattedDate = scheduledDate.split('-').reverse().join('-'); // dd-mm-yyyy
     const dayLabel = `${autoDay.toUpperCase()}, ${formattedDate}`;
+    const dObj = new Date(`${scheduledDate}T12:00:00`);
+    const monthBadge = Number.isNaN(dObj.getTime())
+      ? 'SCHEDULED'
+      : `${dObj.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}-${String(dObj.getFullYear()).slice(-2)}`;
 
     onAddPost({
       id: `post_${Date.now()}`,
       date: formattedDate,
       dayLabel,
-      badge: 'JUNE-26',
+      badge: monthBadge,
       company,
       contentId,
       title: `${postType} for ${company}`,
       time: postingTime,
-      type: postType.toUpperCase(),
+      type: postType,
       assignedTo: 'Vaishnavi',
       status: 'SCHEDULED',
       liveLink: 'https://instagram.com/sync'
@@ -147,16 +151,18 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
               <label className="block text-zinc-400 uppercase tracking-wider mb-1.5 text-[10px]">
                 POST TYPE
               </label>
-              <input
-                type="text"
-                required
+              <select
                 value={postType}
                 onChange={e => setPostType(e.target.value)}
-                placeholder="e.g. Static Post, Reel, Carousel"
                 className={`w-full p-3 rounded-2xl border outline-none font-bold ${
                   isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                 }`}
-              />
+              >
+                <option value="STATIC">STATIC</option>
+                <option value="VIDEO">VIDEO</option>
+                <option value="CAROUSEL">CAROUSEL</option>
+                <option value="REEL">REEL</option>
+              </select>
             </div>
 
             <div>

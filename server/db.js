@@ -193,6 +193,18 @@ export async function initDatabase() {
       date TEXT NOT NULL DEFAULT ${dateDefault},
       updated_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`,
+    `CREATE TABLE IF NOT EXISTS attendance_logs (
+      id TEXT PRIMARY KEY,
+      attendance_id TEXT NOT NULL,
+      member_name TEXT NOT NULL,
+      department TEXT NOT NULL DEFAULT '',
+      date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ABSENT',
+      check_in TEXT DEFAULT '-',
+      updated_by TEXT DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_logs_name_date ON attendance_logs(member_name, date)`,
     `CREATE TABLE IF NOT EXISTS audit_logs (
       id ${autoIncId},
       actor_id TEXT,
@@ -503,21 +515,25 @@ async function seedAdCampaignsIfEmpty() {
 }
 
 async function seedAdWorkbookIfEmpty() {
-  const dailyCount = await queryOne('SELECT COUNT(*) as count FROM ad_daily_logs');
-  if (Number(dailyCount?.count || 0) === 0) {
-    for (const d of initialDailyTrackers) {
-      await execute(
-        `INSERT INTO ad_daily_logs (
-          id, campaign_name, date, day, spend, impressions, reach, clicks, ctr,
-          conversions, conv_rate, cost_per_conv, avg_cpc, peak_hours, logins, downloads
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          d.id, d.campaignName, d.date, d.day || '', d.spend || 0, d.impressions || 0,
-          d.reach || 0, d.clicks || 0, d.ctr || 0, d.conversions || 0, d.convRate || 0,
-          d.costPerConv || 0, d.avgCpc || 0, d.peakHours || '', d.logins || 0, d.downloads || 0
-        ]
-      );
-    }
+  const existingDaily = await queryAll('SELECT campaign_name, date FROM ad_daily_logs');
+  const existingKeys = new Set(
+    existingDaily.map((r) => `${String(r.campaign_name || '').toLowerCase()}__${r.date}`)
+  );
+  for (const d of initialDailyTrackers) {
+    const key = `${String(d.campaignName || '').toLowerCase()}__${d.date}`;
+    if (existingKeys.has(key)) continue;
+    await execute(
+      `INSERT INTO ad_daily_logs (
+        id, campaign_name, date, day, spend, impressions, reach, clicks, ctr,
+        conversions, conv_rate, cost_per_conv, avg_cpc, peak_hours, logins, downloads
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        d.id, d.campaignName, d.date, d.day || '', d.spend || 0, d.impressions || 0,
+        d.reach || 0, d.clicks || 0, d.ctr || 0, d.conversions || 0, d.convRate || 0,
+        d.costPerConv || 0, d.avgCpc || 0, d.peakHours || '', d.logins || 0, d.downloads || 0
+      ]
+    );
+    existingKeys.add(key);
   }
 
   const funnelCount = await queryOne('SELECT COUNT(*) as count FROM ad_funnel_rows');

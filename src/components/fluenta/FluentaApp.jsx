@@ -42,6 +42,8 @@ import CampaignsAdsView from '../CampaignsAdsView';
 import AccessControlView from '../AccessControlView';
 import OverviewAnalyticsWidget from './OverviewAnalyticsWidget';
 import GlassSidebar from './GlassSidebar';
+import BrandSyncView from '../BrandSyncView';
+import AttendanceMonSatView from '../AttendanceMonSatView';
 
 export default function FluentaApp({ 
   tasks, 
@@ -58,13 +60,17 @@ export default function FluentaApp({
   onAddLeaveRequest,
   clients,
   onOpenClientModal,
+  onDeleteClient,
   onIncreaseClientProgress,
   onDeliverClient,
+  onUpdateClientEstDate,
   reels,
   onDeleteReel,
   onOpenReelModal,
   attendance,
+  attendanceLogs = [],
   onToggleAttendance,
+  onMarkDailyAttendance,
   onOpenMemberModal,
   onDeleteMember,
   onOpenChat,
@@ -158,6 +164,15 @@ export default function FluentaApp({
       }
       return c;
     }));
+  };
+
+  const handleUpdateClientEstDate = (id, estCompletion) => {
+    if (onUpdateClientEstDate) {
+      onUpdateClientEstDate(id, estCompletion);
+      return;
+    }
+    const cleanEst = String(estCompletion || '').trim() || 'EST. TBD';
+    setClientUnits(prev => prev.map(c => (c.id === id ? { ...c, estCompletion: cleanEst } : c)));
   };
 
   const hasPerm = (permKey) => {
@@ -342,7 +357,7 @@ export default function FluentaApp({
   }, [tasks, posts, calendarEvents, chartMode]);
 
   return (
-    <div className={`paper-canvas p-4 sm:p-6 min-h-[860px] flex gap-5 sm:gap-6 transition-colors duration-300 ${
+    <div className={`paper-canvas p-4 sm:p-6 h-full overflow-hidden flex gap-5 sm:gap-6 transition-colors duration-300 ${
       isDark ? 'bg-[#100e1b] text-white' : 'bg-[#f4f5fa] text-zinc-900'
     }`}>
       {/* LEFT FROSTED GLASS SIDEBAR (Expandable / Collapsible) */}
@@ -359,11 +374,12 @@ export default function FluentaApp({
         currentUser={currentUser}
         tasks={tasks}
         timeOffList={timeOffList}
+        adCampaigns={adCampaigns}
         onOpenUserMenu={() => { setShowUserMenu((prev) => !prev); setShowNotifications(false); }}
       />
 
       {/* RIGHT MAIN WORKSPACE COLUMN */}
-      <div className="flex-1 min-w-0 flex flex-col gap-5">
+      <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-4">
         {/* Compact Top Status & Action Bar */}
         <header className="flex items-center justify-between gap-4">
           <div className={`px-3.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-2 ${
@@ -586,9 +602,9 @@ export default function FluentaApp({
       </header>
 
         {/* =================================================== */}
-        {/* MAIN VIEW CONTENT AREA                              */}
+        {/* MAIN VIEW CONTENT AREA (Scrollable independently)   */}
         {/* =================================================== */}
-        <div className="flex-1 flex flex-col justify-between overflow-x-hidden pb-12">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-8">
 
         {/* =================================================== */}
         {/* VIEW 1: FLUENTA OVERVIEW (Exact Cards from Video)   */}
@@ -1137,7 +1153,7 @@ export default function FluentaApp({
 
                 <button
                   onClick={onOpenPostModal}
-                  className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>+ Track Post</span>
@@ -1146,9 +1162,26 @@ export default function FluentaApp({
             </div>
 
             <div className="space-y-6">
-              {['MONDAY, 15-06-2026', 'TUESDAY, 16-06-2026'].map((day) => {
-                const dayPosts = filteredPosts.filter(p => p.dayLabel === day || p.date.includes(day.includes('15') ? '15' : '16'));
-                return (
+              {(() => {
+                const groupsMap = new Map();
+                filteredPosts.forEach((p) => {
+                  const key = p.dayLabel || p.date || 'SCHEDULED';
+                  if (!groupsMap.has(key)) {
+                    groupsMap.set(key, { day: key, badge: p.badge || 'POSTS', items: [] });
+                  }
+                  groupsMap.get(key).items.push(p);
+                });
+                const groups = Array.from(groupsMap.values());
+                if (groups.length === 0) {
+                  return (
+                    <div className={`p-10 rounded-3xl border text-center text-xs text-zinc-400 ${
+                      isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                    }`}>
+                      No posts match this filter yet. Click <strong>+ Track Post</strong> to schedule one.
+                    </div>
+                  );
+                }
+                return groups.map(({ day, badge, items: dayPosts }) => (
                   <div 
                     key={day}
                     className={`rounded-3xl border shadow-xl overflow-hidden ${
@@ -1157,11 +1190,11 @@ export default function FluentaApp({
                   >
                     <div className="p-5 flex items-center justify-between border-b border-zinc-100 dark:border-white/5 bg-zinc-50 dark:bg-[#13141c]">
                       <div className="flex items-center gap-3">
-                        <Calendar className="w-4 h-4 text-orange-500" />
+                        <Calendar className="w-4 h-4 text-indigo-400" />
                         <h2 className="text-sm font-extrabold">{day}</h2>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300">JUNE-26</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/20">{badge}</span>
                       </div>
-                      <span className="text-xs font-mono text-zinc-400">{dayPosts.length} POSTS SCHEDULED</span>
+                      <span className="text-xs font-mono text-zinc-400">{dayPosts.length} POST{dayPosts.length === 1 ? '' : 'S'} SCHEDULED</span>
                     </div>
 
                     <table className="w-full text-left text-xs">
@@ -1181,7 +1214,7 @@ export default function FluentaApp({
                           <tr key={post.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
                             <td className="py-4 px-6 font-bold">{post.company}</td>
                             <td className="py-4 px-6">
-                              <span className="font-bold text-orange-500">{post.contentId}</span>
+                              <span className="font-bold text-indigo-400">{post.contentId}</span>
                               <div className="text-[11px] text-zinc-400">{post.title}</div>
                             </td>
                             <td className="py-4 px-6 font-mono text-zinc-500">🕒 {post.time}</td>
@@ -1212,8 +1245,8 @@ export default function FluentaApp({
                       </tbody>
                     </table>
                   </div>
-                );
-              })}
+                ));
+              })()}
             </div>
           </div>
         )}
@@ -1503,231 +1536,37 @@ export default function FluentaApp({
         {/* VIEW 7: BRAND SYNC MATRIX                           */}
         {/* =================================================== */}
         {activeTab === 'Brand Sync' && (
-          <div className="space-y-6 animate-in fade-in-50 duration-300">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-3xl font-extrabold tracking-tight">Brand Sync Matrix</h1>
-                <p className="text-xs text-zinc-400 mt-1">Active project surveillance and execution metrics</p>
-              </div>
-
-              <button
-                onClick={onOpenClientModal}
-                className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ ADD NEW UNIT</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredClients.map((proj) => (
-                <div 
-                  key={proj.id}
-                  className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${
-                    isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <h3 className="font-extrabold text-base">{proj.name}</h3>
-                        <span className="text-xs text-zinc-400 font-medium">{proj.type}</span>
-                      </div>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        proj.status === 'COMPLETED' || proj.status === 'DELIVERED' 
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' 
-                          : 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
-                      }`}>
-                        {proj.status}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 my-4 text-xs">
-                      <div>
-                        <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Budget</span>
-                        <strong className="font-mono">{proj.budget}</strong>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Lead</span>
-                        <button
-                          type="button"
-                          onClick={() => navigateToTab('Team', { search: proj.lead })}
-                          className="font-bold text-indigo-400 hover:underline text-left"
-                          title={`Open ${proj.lead} in Team`}
-                        >
-                          {proj.lead}
-                        </button>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Execution</span>
-                        <strong className="font-mono">{proj.executionLevel}%</strong>
-                      </div>
-                    </div>
-
-                    <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-3">
-                      <div 
-                        className="h-full rounded-full bg-indigo-600 transition-all duration-500"
-                        style={{ width: `${proj.executionLevel}%` }}
-                      />
-                    </div>
-
-                    {/* Valid Cross-Tab Links for this Brand */}
-                    {(() => {
-                      const brandToken = proj.name.split(/[\s-]+/)[0].toLowerCase();
-                      const matchKey = brandToken === 'seeme1' ? 'seemee' : brandToken;
-                      const linkedAds = adCampaigns.filter((a) => a.clientName.toLowerCase().includes(matchKey));
-                      const linkedTasks = tasks.filter((t) => t.title.toLowerCase().includes(matchKey));
-                      const linkedPosts = posts.filter((p) => p.company.toLowerCase().includes(matchKey));
-                      if (linkedAds.length === 0 && linkedTasks.length === 0 && linkedPosts.length === 0) return null;
-                      return (
-                        <div className="flex flex-wrap gap-1.5 mb-3">
-                          {linkedAds.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => navigateToTab('Campaigns / Ads', {
-                                campaignView: { type: 'company', key: linkedAds[0].clientName }
-                              })}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20 hover:bg-purple-500/25"
-                            >
-                              {linkedAds.length} Ads ↗
-                            </button>
-                          )}
-                          {linkedTasks.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => navigateToTab('Tasks', { search: matchKey })}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-400 border border-sky-500/20 hover:bg-sky-500/25"
-                            >
-                              {linkedTasks.length} Tasks ↗
-                            </button>
-                          )}
-                          {linkedPosts.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => navigateToTab('Post Tracker', { search: matchKey })}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/25"
-                            >
-                              {linkedPosts.length} Posts ↗
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-white/5">
-                    <span className="text-xs text-zinc-400">{proj.estCompletion}</span>
-                    <div className="flex items-center gap-2">
-                      <button 
-                        onClick={() => handleIncreaseClientProgress(proj.id)}
-                        className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-900/40"
-                      >
-                        +10%
-                      </button>
-                      <button 
-                        onClick={() => handleMarkClientDelivered(proj.id)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
-                          proj.status === 'DELIVERED'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700'
-                        }`}
-                      >
-                        {proj.status === 'DELIVERED' ? 'Delivered ✓' : 'Mark Delivered'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <BrandSyncView
+            clients={clientUnits}
+            tasks={tasks}
+            posts={posts}
+            reels={reels}
+            adCampaigns={adCampaigns}
+            calendarEvents={calendarEvents}
+            isDark={isDark}
+            searchQuery={searchQuery}
+            onOpenClientModal={onOpenClientModal}
+            onDeleteClient={onDeleteClient}
+            onIncreaseClientProgress={handleIncreaseClientProgress}
+            onMarkClientDelivered={handleMarkClientDelivered}
+            onUpdateClientEstDate={handleUpdateClientEstDate}
+            onOpenTaskModal={onOpenTaskModal}
+            onOpenPostModal={onOpenPostModal}
+            onNavigateTab={navigateToTab}
+          />
         )}
 
         {/* =================================================== */}
         {/* VIEW 8: ATTENDANCE HQ                               */}
         {/* =================================================== */}
         {activeTab === 'Attendance' && (
-          <div className="space-y-6 animate-in fade-in-50 duration-300">
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight">Attendance HQ</h1>
-              <p className="text-xs text-zinc-400 mt-1">Daily intern roster — Present / On Leave / Absent</p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
-                <span className="text-[10px] font-bold text-zinc-400 uppercase block">Total Interns</span>
-                <span className="text-3xl font-black">{attendance.length}</span>
-              </div>
-              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
-                <span className="text-[10px] font-bold text-zinc-400 uppercase block">Present</span>
-                <span className="text-3xl font-black text-emerald-500">{attendance.filter(a => a.status === 'PRESENT').length}</span>
-              </div>
-              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
-                <span className="text-[10px] font-bold text-zinc-400 uppercase block">On Leave</span>
-                <span className="text-3xl font-black text-blue-500">{attendance.filter(a => a.status === 'ON LEAVE').length}</span>
-              </div>
-              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
-                <span className="text-[10px] font-bold text-zinc-400 uppercase block">Absent</span>
-                <span className="text-3xl font-black text-rose-500">{attendance.filter(a => a.status === 'ABSENT').length}</span>
-              </div>
-            </div>
-
-            <div className={`rounded-3xl border shadow-xl overflow-hidden ${
-              isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-            }`}>
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
-                    <th className="py-4 px-6">Name</th>
-                    <th className="py-4 px-6">Department</th>
-                    <th className="py-4 px-6">Check-in</th>
-                    <th className="py-4 px-6">Status</th>
-                    <th className="py-4 px-6 text-right">Toggle Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
-                  {filteredAttendance.map((row) => (
-                    <tr key={row.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
-                      <td className="py-4 px-6 font-bold">{row.name}</td>
-                      <td className="py-4 px-6 text-zinc-400">{row.department}</td>
-                      <td className="py-4 px-6 font-mono text-zinc-400">{row.checkIn}</td>
-                      <td className="py-4 px-6">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          row.status === 'PRESENT' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : row.status === 'ON LEAVE' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                        }`}>
-                          {row.status}
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => onToggleAttendance(row.id, 'PRESENT')}
-                            className={`p-1.5 rounded-xl text-xs font-bold ${row.status === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}
-                            title="Mark Present"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => onToggleAttendance(row.id, 'ON LEAVE')}
-                            className={`p-1.5 rounded-xl text-xs font-bold ${row.status === 'ON LEAVE' ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}
-                            title="Mark On Leave"
-                          >
-                            <Coffee className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => onToggleAttendance(row.id, 'ABSENT')}
-                            className={`p-1.5 rounded-xl text-xs font-bold ${row.status === 'ABSENT' ? 'bg-rose-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}
-                            title="Mark Absent"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <AttendanceMonSatView
+            attendance={attendance}
+            attendanceLogs={attendanceLogs}
+            isDark={isDark}
+            searchQuery={searchQuery}
+            onMarkDailyAttendance={onMarkDailyAttendance}
+          />
         )}
         {/* =================================================== */}
         {/* VIEW: CALENDAR & EVENTS                             */}
