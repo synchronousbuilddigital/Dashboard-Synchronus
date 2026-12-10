@@ -8,8 +8,7 @@ export const PERMISSION_CATALOG = [
   { key: 'view_posts', label: 'Post Tracker', group: 'Tabs' },
   { key: 'view_ads', label: 'Campaigns / Ads', group: 'Tabs' },
   { key: 'view_timeoff', label: 'Time Off', group: 'Tabs' },
-  { key: 'view_production', label: 'Production HQ', group: 'Tabs' },
-  { key: 'view_brandsync', label: 'Brand Sync', group: 'Tabs' },
+  { key: 'view_brandsync', label: 'Brands', group: 'Tabs' },
   { key: 'view_attendance', label: 'Attendance', group: 'Tabs' },
   { key: 'view_audit', label: 'Audit Log', group: 'Tabs' },
 
@@ -19,7 +18,6 @@ export const PERMISSION_CATALOG = [
   { key: 'manage_posts', label: 'Schedule / Delete Posts', group: 'Powers' },
   { key: 'manage_ads', label: 'Edit Ads Sheet & Import/Export CSV', group: 'Powers' },
   { key: 'approve_timeoff', label: 'Approve / Reject Leave Requests', group: 'Powers' },
-  { key: 'manage_production', label: 'Add / Delete Production Reels', group: 'Powers' },
   { key: 'manage_brandsync', label: 'Manage Client Projects', group: 'Powers' },
   { key: 'manage_team', label: 'Add / Remove Team Members', group: 'Powers' },
   { key: 'manage_attendance', label: 'Mark Team Attendance', group: 'Powers' }

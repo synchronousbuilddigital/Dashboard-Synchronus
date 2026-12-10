@@ -77,11 +77,7 @@ export default function DatePickerField({ value, onChange, placeholder = 'Select
     ? (() => {
         const [y, m, d] = value.split('-');
         if (y && m && d) {
-          return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-          });
+          return `${d}-${m}-${y}`;
         }
         return value;
       })()

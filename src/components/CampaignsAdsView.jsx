@@ -942,23 +942,13 @@ export default function CampaignsAdsView({
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               )}
-              {linkedReels.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('Production HQ', { search: selectedView.key })}
-                  className="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/20 hover:bg-amber-500/25 flex items-center gap-1.5"
-                >
-                  <span>{linkedReels.length} Production Reel{linkedReels.length > 1 ? 's' : ''}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
-              )}
               {linkedBrands.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('Brand Sync', { search: linkedBrands[0].name })}
+                  onClick={() => onNavigateTab('Brands', { search: linkedBrands[0].name })}
                   className="px-3 py-1.5 rounded-full text-xs font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20 hover:bg-purple-500/25 flex items-center gap-1.5"
                 >
-                  <span>Brand Sync: {linkedBrands[0].name} ({linkedBrands[0].executionLevel}%)</span>
+                  <span>Brands: {linkedBrands[0].name} ({linkedBrands[0].executionLevel}%)</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               )}

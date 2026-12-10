@@ -74,7 +74,7 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
         </button>
 
         <h2 className="text-xl font-extrabold tracking-tight mb-4">
-          {editProject ? 'Edit' : 'Add'} <span className="text-indigo-400">Brand Sync Unit</span>
+          {editProject ? 'Edit' : 'Add'} <span className="text-indigo-400">Brand</span>
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-semibold">
@@ -131,34 +131,6 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
                 max="100"
                 value={executionLevel}
                 onChange={e => setExecutionLevel(e.target.value)}
-                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
-                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                }`}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">PROJECT LEAD</label>
-              <input
-                type="text"
-                value={lead}
-                onChange={e => setLead(e.target.value)}
-                placeholder="e.g. Shash"
-                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
-                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                }`}
-              />
-            </div>
-
-            <div>
-              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">BUDGET</label>
-              <input
-                type="text"
-                value={budget}
-                onChange={e => setBudget(e.target.value)}
-                placeholder="e.g. $120,000"
                 className={`w-full p-3 rounded-2xl border outline-none font-bold ${
                   isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                 }`}

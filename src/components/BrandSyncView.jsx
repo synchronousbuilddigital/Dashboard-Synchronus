@@ -151,7 +151,7 @@ export default function BrandSyncView({
               }`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Brand Sync Matrix</span>
+              <span>Back to Brands</span>
             </button>
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-3xl font-extrabold tracking-tight">{selectedUnit.name}</h1>
@@ -165,7 +165,7 @@ export default function BrandSyncView({
             </div>
             <div className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5 flex-wrap">
               <span>
-                {selectedUnit.type} • Lead: <strong>{selectedUnit.lead}</strong> • Budget: <strong className="font-mono">{selectedUnit.budget}</strong> • Est:
+                {selectedUnit.type} • Est:
               </span>
               {editingEstId === selectedUnit.id ? (
                 <span className="inline-flex items-center gap-1">
@@ -459,7 +459,7 @@ export default function BrandSyncView({
     <div className="space-y-6 animate-in fade-in-50 duration-300">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight">Brand Sync Matrix</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">Brands</h1>
           <p className="text-xs text-zinc-400 mt-1">
             Click any company card to open its full analytics page, or press the bubble icon for a quick work-done summary
           </p>
@@ -520,7 +520,7 @@ export default function BrandSyncView({
                   </div>
 
                   <p className="text-[11px] text-zinc-400 mb-3">
-                    Execution at <strong>{proj.executionLevel}%</strong> ({proj.status}) • Lead: <strong>{proj.lead}</strong> • Spend: ₹{work.adSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    Execution at <strong>{proj.executionLevel}%</strong> ({proj.status}) • Spend: ₹{work.adSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                   </p>
 
                   <div className="flex flex-wrap gap-1.5">
@@ -610,25 +610,9 @@ export default function BrandSyncView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 my-4 text-xs">
-                  <div>
-                    <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Budget</span>
-                    <strong className="font-mono">{proj.budget}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Lead</span>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); onNavigateTab('Team', { search: proj.lead }); }}
-                      className="font-bold text-indigo-400 hover:underline text-left"
-                    >
-                      {proj.lead}
-                    </button>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Execution</span>
-                    <strong className="font-mono">{proj.executionLevel}%</strong>
-                  </div>
+                <div className="flex items-center justify-between my-4 text-xs">
+                  <span className="text-[10px] text-zinc-400 uppercase font-semibold">Execution</span>
+                  <strong className="font-mono">{proj.executionLevel}%</strong>
                 </div>
 
                 <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-3">

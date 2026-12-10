@@ -15,52 +15,31 @@ import LoginModal from './components/LoginModal';
 import AddEventModal from './components/AddEventModal';
 import AddCampaignModal from './components/AddCampaignModal';
 
-// Fallback Initial Data (used only if backend is unreachable, e.g. static preview)
-import {
-  initialMembers,
-  initialTasks,
-  initialPosts,
-  initialTimeOff,
-  initialReels,
-  initialClients,
-  initialAttendance
-} from './data/initialData';
-import { initialAdCampaigns } from '../server/seedCampaigns';
-import { initialSeemeeFunnel, initialDailyTrackers, initialAppAcquisition } from '../server/seedAdSheets';
-
 export default function App() {
   const { themeMode, setThemeMode, fluentaTheme, toggleFluentaDark } = useTheme();
 
   const [currentUser, setCurrentUser] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [backendError, setBackendError] = useState('');
   const [needsLogin, setNeedsLogin] = useState(false);
   const [googleClientId, setGoogleClientId] = useState('');
   const [adminUsers, setAdminUsers] = useState([]);
 
-  const [tasks, setTasks] = useState(initialTasks);
-  const [posts, setPosts] = useState(initialPosts);
-  const [members, setMembers] = useState(initialMembers);
-  const [timeOffList, setTimeOffList] = useState(initialTimeOff);
-  const [reels, setReels] = useState(initialReels);
-  const [clients, setClients] = useState(initialClients);
-  const [attendance, setAttendance] = useState(initialAttendance);
+  const [tasks, setTasks] = useState([]);
+  const [posts, setPosts] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [timeOffList, setTimeOffList] = useState([]);
+  const [reels, setReels] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [attendance, setAttendance] = useState([]);
   const [attendanceLogs, setAttendanceLogs] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
-  const [adCampaigns, setAdCampaigns] = useState(initialAdCampaigns);
-  const [adDailyLogs, setAdDailyLogs] = useState(initialDailyTrackers);
-  const [adFunnelRows, setAdFunnelRows] = useState(initialSeemeeFunnel);
-  const [appAcquisitionLogs, setAppAcquisitionLogs] = useState(initialAppAcquisition);
-  const [calendarEvents, setCalendarEvents] = useState(() => ([
-    {
-      id: 'ev-local-1',
-      title: 'Weekly Operations & Brand Sync Standup',
-      note: 'Reviewed active deliverables across Intelexa AI, BoxFox, and Bworth.',
-      eventDate: new Date().toISOString().slice(0, 10),
-      eventTime: '11:00 AM',
-      category: 'MEETING',
-      createdBy: 'Admin (Boss)'
-    }
-  ]));
+  const [adCampaigns, setAdCampaigns] = useState([]);
+  const [adDailyLogs, setAdDailyLogs] = useState([]);
+  const [adFunnelRows, setAdFunnelRows] = useState([]);
+  const [appAcquisitionLogs, setAppAcquisitionLogs] = useState([]);
+  const [calendarEvents, setCalendarEvents] = useState([]);
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -95,6 +74,7 @@ export default function App() {
       if (data.adFunnelRows) setAdFunnelRows(data.adFunnelRows);
       if (data.appAcquisitionLogs) setAppAcquisitionLogs(data.appAcquisitionLogs);
       setBackendOnline(true);
+      setBackendError('');
 
       setActiveChatTask((prev) => {
         if (!prev) return null;
@@ -113,7 +93,8 @@ export default function App() {
         // ignore if not logged in
       }
     } catch (err) {
-      console.warn('Backend sync unavailable, using local fallback:', err.message);
+      console.error('Failed to load from PostgreSQL backend:', err.message);
+      setBackendError(err.message || 'Failed to sync with PostgreSQL database');
     }
   }, []);
 
@@ -126,19 +107,22 @@ export default function App() {
     return es;
   }, [loadFromBackend]);
 
-  // Authenticate & bootstrap on mount
+  // Authenticate & bootstrap on mount (strictly PostgreSQL backend, no local fallback DB)
   useEffect(() => {
     let eventSource = null;
 
     async function init() {
       try {
-        // Check if backend is reachable
         const health = await fetch('/api/health').then((r) => r.json()).catch(() => null);
         if (!health?.ok) {
-          return; // Offline static preview mode
+          setBackendOnline(false);
+          setBackendError('Backend server is unreachable. Start the API server or check database connectivity.');
+          setAuthChecked(true);
+          return;
         }
         setBackendOnline(true);
-        const cfg = await api.getAuthConfig().catch(() => ({ googleClientId: '', allowDemoSwitch: true }));
+        setBackendError('');
+        const cfg = await api.getAuthConfig().catch(() => ({ googleClientId: '', allowDemoSwitch: false }));
         setGoogleClientId(cfg.googleClientId || '');
 
         let token = getToken();
@@ -146,12 +130,21 @@ export default function App() {
           try {
             const me = await api.me();
             setCurrentUser(me.user);
+            setNeedsLogin(false);
             await loadFromBackend();
             eventSource = connectSse(token);
+            setAuthChecked(true);
             return;
-          } catch {
-            token = null;
-            setToken(null);
+          } catch (err) {
+            if (err?.status === 401 || err?.status === 403) {
+              token = null;
+              setToken(null);
+            } else {
+              // Keep token on transient network/503 errors so user isn't logged out on refresh
+              setBackendError(err?.message || 'Temporary connection error');
+              setAuthChecked(true);
+              return;
+            }
           }
         }
 
@@ -161,16 +154,21 @@ export default function App() {
             const auth = await api.quickSwitch('admin-1');
             setToken(auth.token);
             setCurrentUser(auth.user);
+            setNeedsLogin(false);
             await loadFromBackend();
             eventSource = connectSse(auth.token);
+            setAuthChecked(true);
             return;
           } catch {
             // fall through to login modal
           }
         }
         setNeedsLogin(true);
+        setAuthChecked(true);
       } catch (err) {
-        console.warn('Running in offline/static mode:', err.message);
+        console.error('Init failed:', err.message);
+        setBackendError(err.message || 'Backend connection failed');
+        setAuthChecked(true);
       }
     }
 
@@ -753,8 +751,28 @@ export default function App() {
     onOpenLogin: () => setNeedsLogin(true)
   };
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#100e1b] text-white text-xs font-bold tracking-wider uppercase">
+        Connecting to Synchronous Database...
+      </div>
+    );
+  }
+
   return (
     <ShowcaseShell>
+      {backendError && !needsLogin && (
+        <div className="fixed top-4 right-4 z-[60] px-4 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-bold shadow-xl flex items-center gap-3">
+          <span>{backendError}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-[11px]"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <FluentaApp
         {...commonProps}
         fluentaTheme={fluentaTheme}

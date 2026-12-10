@@ -2,7 +2,9 @@ import jwt from 'jsonwebtoken';
 import { queryOne } from './db.js';
 import { ALL_PERMISSIONS, ROLE_PRESETS } from '../src/constants/permissions.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'synchronous-ops-dev-secret-change-in-prod';
+function getJwtSecret() {
+  return process.env.JWT_SECRET || 'synchronous-ops-dev-secret-change-in-prod';
+}
 
 export function parsePermissions(row) {
   if (!row) return [];
@@ -25,7 +27,7 @@ export function signToken(user) {
       role: user.role,
       department: user.department
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '7d' }
   );
 }
@@ -59,16 +61,22 @@ export async function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    decoded = jwt.verify(token, getJwtSecret());
+  } catch {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+
+  try {
     const freshUser = await queryOne('SELECT * FROM users WHERE id = ?', [decoded.id]);
     if (!freshUser || !freshUser.active_status || freshUser.login_enabled === 0) {
       return res.status(403).json({ error: 'Account disabled or revoked by Admin' });
     }
     req.user = sanitizeUser(freshUser);
     next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+  } catch (err) {
+    return res.status(503).json({ error: 'Database temporarily unavailable' });
   }
 }
 

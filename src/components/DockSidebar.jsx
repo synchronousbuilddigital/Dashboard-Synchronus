@@ -24,8 +24,7 @@ export default function DockSidebar({ activeTab, setActiveTab }) {
     { id: 'tasks', label: 'Tasks', icon: CheckSquare },
     { id: 'post-tracker', label: 'Post Tracker', icon: Calendar },
     { id: 'time-off', label: 'Time Off', icon: Clock },
-    { id: 'production', label: 'Production HQ', icon: Film },
-    { id: 'clients', label: 'Brand Sync', icon: Briefcase },
+    { id: 'clients', label: 'Brands', icon: Briefcase },
     { id: 'velocity', label: 'Velocity & AI', icon: TrendingUp },
     { id: 'attendance', label: 'Attendance', icon: UserCheck },
   ];

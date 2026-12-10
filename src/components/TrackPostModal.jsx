@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { X, Calendar, Clock } from 'lucide-react';
-import { getLocalIsoDate } from './DatePickerField';
+import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
 export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
   const { isDark } = useTheme();
@@ -18,7 +18,7 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
   const getDayOfWeek = (dateStr) => {
     if (!dateStr) return 'Select Date to Auto-Fill Day';
     try {
-      const d = new Date(dateStr);
+      const d = new Date(`${dateStr}T12:00:00`);
       return d.toLocaleDateString('en-US', { weekday: 'long' });
     } catch {
       return 'Select Date to Auto-Fill Day';
@@ -121,16 +121,12 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-zinc-400 uppercase tracking-wider mb-1.5 text-[10px]">
-                SCHEDULED DATE
+                SCHEDULED DATE (DD-MM-YYYY)
               </label>
-              <input
-                type="date"
-                required
+              <DatePickerField
                 value={scheduledDate}
-                onChange={e => setScheduledDate(e.target.value)}
-                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
-                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                }`}
+                onChange={setScheduledDate}
+                placeholder="DD-MM-YYYY"
               />
             </div>
 

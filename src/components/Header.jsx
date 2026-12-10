@@ -18,7 +18,6 @@ export default function Header({
     { id: 'tasks', label: 'Tasks' },
     { id: 'post-tracker', label: 'Post Tracker' },
     { id: 'time-off', label: 'Time Off' },
-    { id: 'production', label: 'Production HQ' },
     { id: 'clients', label: 'Clients & Brands' },
     { id: 'velocity', label: 'Velocity & AI' },
     { id: 'attendance', label: 'Attendance' }
