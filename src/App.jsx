@@ -28,6 +28,7 @@ export default function App() {
 
   const [tasks, setTasks] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [postSheetColumns, setPostSheetColumns] = useState([]);
   const [members, setMembers] = useState([]);
   const [timeOffList, setTimeOffList] = useState([]);
   const [reels, setReels] = useState([]);
@@ -62,6 +63,7 @@ export default function App() {
       setMembers(data.members);
       setTasks(data.tasks);
       setPosts(data.posts);
+      if (data.postSheetColumns) setPostSheetColumns(data.postSheetColumns);
       setTimeOffList(data.timeOff);
       setReels(data.reels);
       setClients(data.clients);
@@ -284,6 +286,53 @@ export default function App() {
     if (backendOnline) {
       try {
         await api.addPost(postData);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleUpdatePost = async (postId, updates) => {
+    setPosts(prev => prev.map(p => (p.id === postId ? { ...p, ...updates } : p)));
+    if (backendOnline) {
+      try {
+        await api.updatePost(postId, updates);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    setPosts(prev => prev.filter(p => p.id !== postId));
+    if (backendOnline) {
+      try {
+        await api.deletePost(postId);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleAddPostSheetColumn = async (label) => {
+    if (backendOnline) {
+      try {
+        await api.addPostSheetColumn(label);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleDeletePostSheetColumn = async (colId) => {
+    setPostSheetColumns(prev => prev.filter(c => c.id !== colId));
+    if (backendOnline) {
+      try {
+        await api.deletePostSheetColumn(colId);
         await loadFromBackend();
       } catch (err) {
         console.error(err);
@@ -695,6 +744,12 @@ export default function App() {
     onOpenTaskModal: handleOpenTaskModal,
     onDeleteTask: handleDeleteTask,
     posts,
+    postSheetColumns,
+    onAddPost: handleAddPost,
+    onUpdatePost: handleUpdatePost,
+    onDeletePost: handleDeletePost,
+    onAddPostSheetColumn: handleAddPostSheetColumn,
+    onDeletePostSheetColumn: handleDeletePostSheetColumn,
     onOpenPostModal: () => setIsPostModalOpen(true),
     members,
     attendance,

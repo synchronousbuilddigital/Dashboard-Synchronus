@@ -293,6 +293,12 @@ export async function initDatabase() {
       nepal INTEGER NOT NULL DEFAULT 0,
       notes TEXT DEFAULT '',
       login_count INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS post_sheet_columns (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`
   ];
 
@@ -313,7 +319,10 @@ export async function initDatabase() {
     `ALTER TABLE users ADD COLUMN login_enabled INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT '[]'`,
     `ALTER TABLE calendar_events ADD COLUMN status TEXT NOT NULL DEFAULT 'PENDING'`,
-    `ALTER TABLE calendar_events ADD COLUMN decline_reason TEXT DEFAULT ''`
+    `ALTER TABLE calendar_events ADD COLUMN decline_reason TEXT DEFAULT ''`,
+    `ALTER TABLE posts ADD COLUMN posted_link TEXT DEFAULT ''`,
+    `ALTER TABLE posts ADD COLUMN client_remarks TEXT DEFAULT ''`,
+    `ALTER TABLE posts ADD COLUMN extra_cols_json TEXT DEFAULT '{}'`
   ];
   for (const m of migrations) {
     try {

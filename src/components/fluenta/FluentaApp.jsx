@@ -35,7 +35,9 @@ import {
   Shield,
   Sparkles,
   Megaphone,
-  Palette
+  Palette,
+  Table2,
+  LayoutGrid
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import CalendarEventsView from '../CalendarEventsView';
@@ -45,6 +47,7 @@ import OverviewAnalyticsWidget from './OverviewAnalyticsWidget';
 import GlassSidebar from './GlassSidebar';
 import BrandSyncView from '../BrandSyncView';
 import AttendanceMonSatView from '../AttendanceMonSatView';
+import PostTrackerSheetView from '../PostTrackerSheetView';
 
 export default function FluentaApp({ 
   tasks, 
@@ -52,6 +55,12 @@ export default function FluentaApp({
   onOpenTaskModal,
   onDeleteTask,
   posts, 
+  postSheetColumns = [],
+  onAddPost,
+  onUpdatePost,
+  onDeletePost,
+  onAddPostSheetColumn,
+  onDeletePostSheetColumn,
   onOpenPostModal,
   members,
   fluentaTheme,
@@ -122,6 +131,7 @@ export default function FluentaApp({
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverCol, setDragOverCol] = useState(null);
   const [brandFilter, setBrandFilter] = useState('ALL');
+  const [postViewMode, setPostViewMode] = useState('CARDS');
   const [reelCategoryFilter, setReelCategoryFilter] = useState('ALL');
   const [showLeaveForm, setShowLeaveForm] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
@@ -1275,7 +1285,34 @@ export default function FluentaApp({
                 <p className="text-xs text-zinc-400 mt-1">Calendar schedule grouped by broadcast dates</p>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className={`flex items-center p-1 rounded-full border ${
+                  isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-zinc-200'
+                }`}>
+                  <button
+                    onClick={() => setPostViewMode('CARDS')}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                      postViewMode === 'CARDS'
+                        ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-zinc-900 text-white font-bold')
+                        : 'text-zinc-400'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>Cards</span>
+                  </button>
+                  <button
+                    onClick={() => setPostViewMode('SHEET')}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                      postViewMode === 'SHEET'
+                        ? 'bg-emerald-600 text-white font-bold'
+                        : 'text-zinc-400'
+                    }`}
+                  >
+                    <Table2 className="w-3.5 h-3.5" />
+                    <span>Sheet View</span>
+                  </button>
+                </div>
+
                 <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${
                   isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-zinc-200'
                 }`}>
@@ -1302,6 +1339,20 @@ export default function FluentaApp({
               </div>
             </div>
 
+            {postViewMode === 'SHEET' ? (
+              <PostTrackerSheetView
+                posts={filteredPosts}
+                postSheetColumns={postSheetColumns}
+                canManage={effectiveHasPerm('manage_posts')}
+                isDark={isDark}
+                brandFilter={brandFilter}
+                onAddPost={onAddPost}
+                onUpdatePost={onUpdatePost}
+                onDeletePost={onDeletePost}
+                onAddColumn={onAddPostSheetColumn}
+                onDeleteColumn={onDeletePostSheetColumn}
+              />
+            ) : (
             <div className="space-y-6">
               {(() => {
                 const groupsMap = new Map();
@@ -1389,6 +1440,7 @@ export default function FluentaApp({
                 ));
               })()}
             </div>
+            )}
           </div>
         )}
 

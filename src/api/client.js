@@ -58,6 +58,10 @@ export const api = {
 
   // Posts
   addPost: (payload) => request('/api/posts', { method: 'POST', body: JSON.stringify(payload) }),
+  updatePost: (id, payload) => request(`/api/posts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deletePost: (id) => request(`/api/posts/${id}`, { method: 'DELETE' }),
+  addPostSheetColumn: (label) => request('/api/post-sheet/columns', { method: 'POST', body: JSON.stringify({ label }) }),
+  deletePostSheetColumn: (id) => request(`/api/post-sheet/columns/${id}`, { method: 'DELETE' }),
 
   // Time Off
   addLeaveRequest: (payload) => request('/api/timeoff', { method: 'POST', body: JSON.stringify(payload) }),

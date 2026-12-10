@@ -223,6 +223,13 @@ function formatAcquisitionRow(a) {
 }
 
 function formatPost(p) {
+  let extraCols = {};
+  try {
+    extraCols = p.extra_cols_json ? JSON.parse(p.extra_cols_json) : {};
+    if (!extraCols || typeof extraCols !== 'object' || Array.isArray(extraCols)) extraCols = {};
+  } catch {
+    extraCols = {};
+  }
   return {
     id: p.id,
     date: p.date,
@@ -235,7 +242,10 @@ function formatPost(p) {
     type: p.type,
     assignedTo: p.assigned_to,
     status: p.status,
-    liveLink: p.live_link
+    liveLink: p.live_link,
+    postedLink: p.posted_link || '',
+    clientRemarks: p.client_remarks || '',
+    extraCols
   };
 }
 
@@ -632,10 +642,11 @@ app.delete('/api/admin/users/:id', requireAuth, requireRole('ADMIN'), async (req
 // ===================================================
 app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const canViewAudit = req.user.role === 'ADMIN' || req.user.permissions?.includes('view_audit');
-  const [members, tasks, postRows, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows] = await Promise.all([
+  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
+    queryAll('SELECT id, label, sort_order AS "sortOrder" FROM post_sheet_columns ORDER BY sort_order ASC, created_at ASC'),
     queryAll('SELECT * FROM time_off ORDER BY created_at DESC'),
     queryAll('SELECT * FROM reels ORDER BY created_at DESC'),
     queryAll('SELECT * FROM clients ORDER BY created_at DESC'),
@@ -653,6 +664,7 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     members,
     tasks,
     posts: postRows.map(formatPost),
+    postSheetColumns,
     timeOff: timeOffRows.map(formatTimeOff),
     reels: reelRows.map(formatReel),
     clients: clientRows.map(formatClient),
@@ -893,25 +905,113 @@ app.get('/api/posts', requireAuth, async (_req, res) => {
 
 app.post('/api/posts', requireAuth, requirePermission('manage_posts'), async (req, res) => {
   const b = req.body || {};
-  if (!b.company || !b.title) return res.status(400).json({ error: 'Company and title are required' });
+  if (!b.company && !b.title) return res.status(400).json({ error: 'Company or title is required' });
 
   const id = b.id || `p-${Date.now()}`;
+  const extraColsJson = JSON.stringify(b.extraCols && typeof b.extraCols === 'object' ? b.extraCols : {});
   await execute(
-    `INSERT INTO posts (id, date, day_label, badge, company, content_id, title, time, type, assigned_to, status, live_link)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO posts (id, date, day_label, badge, company, content_id, title, time, type, assigned_to, status, live_link, posted_link, client_remarks, extra_cols_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, b.date || '', b.dayLabel || 'MONDAY, 15-06-2026', b.badge || 'JUNE-26',
-      b.company, b.contentId || `SYN${Math.floor(10 + Math.random() * 90)}`,
-      b.title, b.time || '11:00 AM', b.type || 'STATIC POST', b.assignedTo || 'Kanan',
-      b.status || 'SCHEDULED', b.liveLink || ''
+      b.company || 'Brand', b.contentId || `SYN${Math.floor(10 + Math.random() * 90)}`,
+      b.title || `${b.type || 'POST'} for ${b.company || 'Brand'}`, b.time || '11:00 AM', b.type || 'STATIC POST', b.assignedTo || 'Kanan',
+      b.status || 'SCHEDULED', b.liveLink || '', b.postedLink || '', b.clientRemarks || '', extraColsJson
     ]
   );
 
-  await logAudit({ actor: req.user, action: 'POST_SCHEDULED', entityType: 'POST', entityId: id, details: `${b.company}: ${b.title}` });
+  await logAudit({ actor: req.user, action: 'POST_SCHEDULED', entityType: 'POST', entityId: id, details: `${b.company || 'Brand'}: ${b.title || b.contentId || id}` });
   broadcastEvent('data_changed', { entity: 'posts' });
 
   const created = await queryOne('SELECT * FROM posts WHERE id = ?', [id]);
   res.status(201).json(formatPost(created));
+});
+
+app.patch('/api/posts/:id', requireAuth, requirePermission('manage_posts'), async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM posts WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Post not found' });
+
+  const b = req.body || {};
+  let currentExtra = {};
+  try {
+    currentExtra = existing.extra_cols_json ? JSON.parse(existing.extra_cols_json) : {};
+  } catch {
+    currentExtra = {};
+  }
+  const nextExtra = b.extraCols && typeof b.extraCols === 'object'
+    ? { ...currentExtra, ...b.extraCols }
+    : currentExtra;
+
+  await execute(
+    `UPDATE posts SET
+      date = ?,
+      day_label = ?,
+      badge = ?,
+      company = ?,
+      content_id = ?,
+      title = ?,
+      time = ?,
+      type = ?,
+      assigned_to = ?,
+      status = ?,
+      live_link = ?,
+      posted_link = ?,
+      client_remarks = ?,
+      extra_cols_json = ?
+     WHERE id = ?`,
+    [
+      b.date !== undefined ? b.date : existing.date,
+      b.dayLabel !== undefined ? b.dayLabel : existing.day_label,
+      b.badge !== undefined ? b.badge : existing.badge,
+      b.company !== undefined ? b.company : existing.company,
+      b.contentId !== undefined ? b.contentId : existing.content_id,
+      b.title !== undefined ? b.title : existing.title,
+      b.time !== undefined ? b.time : existing.time,
+      b.type !== undefined ? b.type : existing.type,
+      b.assignedTo !== undefined ? b.assignedTo : existing.assigned_to,
+      b.status !== undefined ? b.status : existing.status,
+      b.liveLink !== undefined ? b.liveLink : existing.live_link,
+      b.postedLink !== undefined ? b.postedLink : (existing.posted_link || ''),
+      b.clientRemarks !== undefined ? b.clientRemarks : (existing.client_remarks || ''),
+      JSON.stringify(nextExtra),
+      id
+    ]
+  );
+
+  await logAudit({ actor: req.user, action: 'POST_UPDATED', entityType: 'POST', entityId: id, details: `Updated post ${b.contentId || existing.content_id}` });
+  broadcastEvent('data_changed', { entity: 'posts' });
+
+  const updated = await queryOne('SELECT * FROM posts WHERE id = ?', [id]);
+  res.json(formatPost(updated));
+});
+
+app.post('/api/post-sheet/columns', requireAuth, requirePermission('manage_posts'), async (req, res) => {
+  const { label } = req.body || {};
+  const cleanLabel = String(label || '').trim();
+  if (!cleanLabel) return res.status(400).json({ error: 'Column name is required' });
+
+  const id = `col_${Date.now()}`;
+  const countRow = await queryOne('SELECT COUNT(*) AS cnt FROM post_sheet_columns');
+  const sortOrder = Number(countRow?.cnt || 0) + 1;
+
+  await execute(
+    `INSERT INTO post_sheet_columns (id, label, sort_order) VALUES (?, ?, ?)`,
+    [id, cleanLabel, sortOrder]
+  );
+
+  await logAudit({ actor: req.user, action: 'POST_SHEET_COL_ADDED', entityType: 'POST', entityId: id, details: `Added column "${cleanLabel}"` });
+  broadcastEvent('data_changed', { entity: 'posts' });
+
+  res.status(201).json({ id, label: cleanLabel, sortOrder });
+});
+
+app.delete('/api/post-sheet/columns/:id', requireAuth, requirePermission('manage_posts'), async (req, res) => {
+  const { id } = req.params;
+  await execute('DELETE FROM post_sheet_columns WHERE id = ?', [id]);
+  await logAudit({ actor: req.user, action: 'POST_SHEET_COL_DELETED', entityType: 'POST', entityId: id, details: `Deleted column ${id}` });
+  broadcastEvent('data_changed', { entity: 'posts' });
+  res.json({ ok: true });
 });
 
 app.delete('/api/posts/:id', requireAuth, requirePermission('manage_posts'), async (req, res) => {

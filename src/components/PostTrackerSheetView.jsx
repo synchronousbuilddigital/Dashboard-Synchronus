@@ -1,0 +1,539 @@
+import React, { useState, useEffect } from 'react';
+import { Plus, Trash2, ExternalLink, Columns, Table2, Search, X } from 'lucide-react';
+
+const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+function computeDateMeta(dateStr) {
+  if (!dateStr) return null;
+  const clean = String(dateStr).trim();
+  let d, m, y;
+  // Support dd-mm-yyyy or dd/mm/yyyy
+  const dmy = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  const ymd = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (dmy) {
+    d = Number(dmy[1]);
+    m = Number(dmy[2]);
+    y = Number(dmy[3]);
+  } else if (ymd) {
+    y = Number(ymd[1]);
+    m = Number(ymd[2]);
+    d = Number(ymd[3]);
+  } else {
+    return null;
+  }
+  const dt = new Date(y, m - 1, d);
+  if (Number.isNaN(dt.getTime())) return null;
+  const dd = String(d).padStart(2, '0');
+  const mm = String(m).padStart(2, '0');
+  const normalizedDate = `${dd}-${mm}-${y}`;
+  const weekday = WEEKDAYS[dt.getDay()];
+  const monthShort = MONTHS_SHORT[dt.getMonth()];
+  const yy = String(y).slice(-2);
+  return {
+    date: normalizedDate,
+    dayName: weekday.charAt(0) + weekday.slice(1).toLowerCase(),
+    dayLabel: `${weekday}, ${normalizedDate}`,
+    badge: `${monthShort}-${yy}`
+  };
+}
+
+function getTodayDDMMYYYY() {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+function extractDayName(post) {
+  const meta = computeDateMeta(post.date);
+  if (meta) return meta.dayName;
+  if (post.dayLabel && post.dayLabel.includes(',')) {
+    const first = post.dayLabel.split(',')[0].trim();
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  }
+  return '-';
+}
+
+function EditableCell({ value, onCommit, placeholder = '', disabled = false, className = '', type = 'text' }) {
+  const [draft, setDraft] = useState(value ?? '');
+
+  useEffect(() => {
+    setDraft(value ?? '');
+  }, [value]);
+
+  const commit = () => {
+    const next = draft ?? '';
+    if (String(next) !== String(value ?? '')) {
+      onCommit(next);
+    }
+  };
+
+  return (
+    <input
+      type={type}
+      value={draft}
+      disabled={disabled}
+      placeholder={placeholder}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(value ?? '');
+          e.currentTarget.blur();
+        }
+      }}
+      className={`w-full bg-transparent px-2 py-1.5 rounded-lg text-xs outline-none border border-transparent focus:border-indigo-500/60 focus:bg-indigo-500/5 transition-colors disabled:opacity-60 ${className}`}
+    />
+  );
+}
+
+const STATUS_OPTIONS = ['SCHEDULED', 'IN PROGRESS', 'READY', 'POSTED', 'DELAYED', 'CANCELLED'];
+const TYPE_OPTIONS = ['REEL', 'CAROUSEL', 'STATIC POST', 'VIDEO', 'STORY', 'YOUTUBE SHORT'];
+
+export default function PostTrackerSheetView({
+  posts = [],
+  postSheetColumns = [],
+  canManage = false,
+  isDark = false,
+  brandFilter = 'All',
+  onAddPost,
+  onUpdatePost,
+  onDeletePost,
+  onAddColumn,
+  onDeleteColumn
+}) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isAddingCol, setIsAddingCol] = useState(false);
+  const [newColLabel, setNewColLabel] = useState('');
+  const [isAddingRow, setIsAddingRow] = useState(false);
+
+  const visiblePosts = posts.filter((p) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (p.company || '').toLowerCase().includes(q) ||
+      (p.contentId || '').toLowerCase().includes(q) ||
+      (p.title || '').toLowerCase().includes(q) ||
+      (p.assignedTo || '').toLowerCase().includes(q) ||
+      (p.clientRemarks || '').toLowerCase().includes(q) ||
+      (p.status || '').toLowerCase().includes(q)
+    );
+  });
+
+  const handleAddRow = async () => {
+    if (!onAddPost || isAddingRow) return;
+    setIsAddingRow(true);
+    try {
+      const today = getTodayDDMMYYYY();
+      const meta = computeDateMeta(today);
+      const defaultCompany = brandFilter && brandFilter !== 'All' ? brandFilter : 'Brand';
+      await onAddPost({
+        id: `p-${Date.now()}`,
+        date: meta?.date || today,
+        dayLabel: meta?.dayLabel || `MONDAY, ${today}`,
+        badge: meta?.badge || 'DEC-26',
+        company: defaultCompany,
+        contentId: `SYN${Math.floor(10 + Math.random() * 90)}`,
+        title: `New Post for ${defaultCompany}`,
+        time: '11:00 AM',
+        type: 'REEL',
+        assignedTo: 'Kanan',
+        status: 'SCHEDULED',
+        liveLink: '',
+        postedLink: '',
+        clientRemarks: '',
+        extraCols: {}
+      });
+    } finally {
+      setIsAddingRow(false);
+    }
+  };
+
+  const handleCreateColumn = async (e) => {
+    e.preventDefault();
+    const clean = newColLabel.trim();
+    if (!clean || !onAddColumn) return;
+    await onAddColumn(clean);
+    setNewColLabel('');
+    setIsAddingCol(false);
+  };
+
+  const handleDateChange = (post, rawDate) => {
+    const meta = computeDateMeta(rawDate);
+    if (meta) {
+      onUpdatePost(post.id, {
+        date: meta.date,
+        dayLabel: meta.dayLabel,
+        badge: meta.badge
+      });
+    } else {
+      onUpdatePost(post.id, { date: rawDate });
+    }
+  };
+
+  const statusBadgeClass = (st) => {
+    const s = String(st || '').toUpperCase();
+    if (s === 'POSTED' || s === 'PUBLISHED') return 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30';
+    if (s === 'READY') return 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+    if (s === 'IN PROGRESS') return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
+    if (s === 'DELAYED' || s === 'CANCELLED') return 'bg-rose-500/15 text-rose-500 border-rose-500/30';
+    return 'bg-sky-500/15 text-sky-500 border-sky-500/30';
+  };
+
+  return (
+    <div className={`rounded-3xl border shadow-xl overflow-hidden ${
+      isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+    }`}>
+      {/* Sheet Toolbar */}
+      <div className={`px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b ${
+        isDark ? 'bg-[#13141c] border-white/5' : 'bg-zinc-50 border-zinc-200/70'
+      }`}>
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+            <Table2 className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-extrabold tracking-tight">Post Tracker Sheet</h2>
+            <p className="text-[11px] text-zinc-400">
+              {visiblePosts.length} row{visiblePosts.length === 1 ? '' : 's'}
+              {postSheetColumns.length > 0 ? ` • ${postSheetColumns.length} custom column${postSheetColumns.length === 1 ? '' : 's'}` : ''}
+              {' • '}Changes sync live with Calendar Cards
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs ${
+            isDark ? 'bg-[#181924] border-white/10 text-zinc-200' : 'bg-white border-zinc-200 text-zinc-800'
+          }`}>
+            <Search className="w-3.5 h-3.5 text-zinc-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search sheet..."
+              className="bg-transparent outline-none text-xs w-32 sm:w-44"
+            />
+            {searchQuery && (
+              <button onClick={() => setSearchQuery('')} className="text-zinc-400 hover:text-zinc-600">
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {canManage && (
+            <>
+              {isAddingCol ? (
+                <form onSubmit={handleCreateColumn} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newColLabel}
+                    onChange={(e) => setNewColLabel(e.target.value)}
+                    placeholder="Column name..."
+                    className={`px-3 py-1.5 rounded-full text-xs border outline-none w-36 ${
+                      isDark ? 'bg-[#181924] border-indigo-500/50 text-white' : 'bg-white border-indigo-400 text-zinc-900'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsAddingCol(false); setNewColLabel(''); }}
+                    className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  onClick={() => setIsAddingCol(true)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                    isDark
+                      ? 'bg-white/5 hover:bg-white/10 border-white/10 text-zinc-200'
+                      : 'bg-white hover:bg-zinc-100 border-zinc-200 text-zinc-700'
+                  }`}
+                >
+                  <Columns className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>+ Add Column</span>
+                </button>
+              )}
+
+              <button
+                onClick={handleAddRow}
+                disabled={isAddingRow}
+                className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isAddingRow ? 'Adding...' : '+ Add Row'}</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Spreadsheet Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs min-w-[1380px]">
+          <thead>
+            <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${
+              isDark ? 'bg-[#13141c]/60 border-white/5 text-zinc-400' : 'bg-zinc-50/80 border-zinc-200 text-zinc-500'
+            }`}>
+              <th className="py-3 px-3 w-10 text-center border-r border-zinc-200/40 dark:border-white/5">#</th>
+              <th className="py-3 px-3 min-w-[130px] border-r border-zinc-200/40 dark:border-white/5">Company Name</th>
+              <th className="py-3 px-3 min-w-[100px] border-r border-zinc-200/40 dark:border-white/5">Content ID</th>
+              <th className="py-3 px-3 min-w-[170px] border-r border-zinc-200/40 dark:border-white/5">Title / Caption</th>
+              <th className="py-3 px-3 min-w-[115px] border-r border-zinc-200/40 dark:border-white/5">Scheduled Date</th>
+              <th className="py-3 px-3 min-w-[95px] border-r border-zinc-200/40 dark:border-white/5">Day</th>
+              <th className="py-3 px-3 min-w-[90px] border-r border-zinc-200/40 dark:border-white/5">Month</th>
+              <th className="py-3 px-3 min-w-[115px] border-r border-zinc-200/40 dark:border-white/5">Post Type</th>
+              <th className="py-3 px-3 min-w-[95px] border-r border-zinc-200/40 dark:border-white/5">Posting Time</th>
+              <th className="py-3 px-3 min-w-[105px] border-r border-zinc-200/40 dark:border-white/5">Assigned To</th>
+              <th className="py-3 px-3 min-w-[140px] border-r border-zinc-200/40 dark:border-white/5">Final Link</th>
+              <th className="py-3 px-3 min-w-[125px] border-r border-zinc-200/40 dark:border-white/5">Status</th>
+              <th className="py-3 px-3 min-w-[140px] border-r border-zinc-200/40 dark:border-white/5">Posted Link</th>
+              <th className="py-3 px-3 min-w-[170px] border-r border-zinc-200/40 dark:border-white/5">Client Remarks</th>
+              {postSheetColumns.map((col) => (
+                <th
+                  key={col.id}
+                  className="py-3 px-3 min-w-[135px] border-r border-zinc-200/40 dark:border-white/5 group"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-indigo-400">{col.label}</span>
+                    {canManage && onDeleteColumn && (
+                      <button
+                        onClick={() => onDeleteColumn(col.id)}
+                        title={`Delete column "${col.label}"`}
+                        className="opacity-60 hover:opacity-100 text-zinc-400 hover:text-rose-500 p-0.5 rounded"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </th>
+              ))}
+              {canManage && (
+                <th className="py-3 px-3 w-14 text-center">Del</th>
+              )}
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-zinc-200/50 dark:divide-white/5">
+            {visiblePosts.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={14 + postSheetColumns.length + (canManage ? 1 : 0)}
+                  className="py-10 text-center text-xs text-zinc-400"
+                >
+                  No rows match this view. Click <strong>+ Add Row</strong> to create one.
+                </td>
+              </tr>
+            ) : (
+              visiblePosts.map((post, idx) => (
+                <tr
+                  key={post.id}
+                  className="hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors"
+                >
+                  <td className="py-1.5 px-3 text-center font-mono text-[11px] text-zinc-400 border-r border-zinc-200/40 dark:border-white/5">
+                    {idx + 1}
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-bold">
+                    <EditableCell
+                      value={post.company}
+                      disabled={!canManage}
+                      placeholder="Company"
+                      onCommit={(val) => onUpdatePost(post.id, { company: val })}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-mono text-indigo-400 font-bold">
+                    <EditableCell
+                      value={post.contentId}
+                      disabled={!canManage}
+                      placeholder="SYN50"
+                      onCommit={(val) => onUpdatePost(post.id, { contentId: val })}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <EditableCell
+                      value={post.title}
+                      disabled={!canManage}
+                      placeholder="Post title / caption"
+                      onCommit={(val) => onUpdatePost(post.id, { title: val })}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-mono">
+                    <EditableCell
+                      value={post.date}
+                      disabled={!canManage}
+                      placeholder="dd-mm-yyyy"
+                      onCommit={(val) => handleDateChange(post, val)}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-3 border-r border-zinc-200/40 dark:border-white/5 text-[11px] font-semibold text-zinc-400">
+                    {extractDayName(post)}
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-mono">
+                    <EditableCell
+                      value={post.badge}
+                      disabled={!canManage}
+                      placeholder="DEC-26"
+                      onCommit={(val) => onUpdatePost(post.id, { badge: val })}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <select
+                      value={TYPE_OPTIONS.includes(String(post.type || '').toUpperCase()) ? String(post.type).toUpperCase() : post.type || 'REEL'}
+                      disabled={!canManage}
+                      onChange={(e) => onUpdatePost(post.id, { type: e.target.value })}
+                      className={`w-full px-2 py-1.5 rounded-lg text-[11px] font-bold uppercase outline-none border border-transparent focus:border-indigo-500/60 ${
+                        isDark ? 'bg-[#12131b] text-zinc-200' : 'bg-zinc-100 text-zinc-800'
+                      }`}
+                    >
+                      {!TYPE_OPTIONS.includes(String(post.type || '').toUpperCase()) && post.type && (
+                        <option value={post.type}>{post.type}</option>
+                      )}
+                      {TYPE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-mono">
+                    <EditableCell
+                      value={post.time}
+                      disabled={!canManage}
+                      placeholder="11:00 AM"
+                      onCommit={(val) => onUpdatePost(post.id, { time: val })}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <EditableCell
+                      value={post.assignedTo}
+                      disabled={!canManage}
+                      placeholder="Assignee"
+                      onCommit={(val) => onUpdatePost(post.id, { assignedTo: val })}
+                    />
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <div className="flex items-center gap-1">
+                      <EditableCell
+                        value={post.liveLink}
+                        disabled={!canManage}
+                        placeholder="https://..."
+                        onCommit={(val) => onUpdatePost(post.id, { liveLink: val })}
+                      />
+                      {post.liveLink && (
+                        <a
+                          href={post.liveLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open Final Link"
+                          className="p-1 text-indigo-400 hover:text-indigo-300 shrink-0"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <select
+                      value={String(post.status || 'SCHEDULED').toUpperCase()}
+                      disabled={!canManage}
+                      onChange={(e) => onUpdatePost(post.id, { status: e.target.value })}
+                      className={`w-full px-2 py-1 rounded-full text-[10px] font-bold uppercase border outline-none cursor-pointer ${statusBadgeClass(post.status)}`}
+                    >
+                      {!STATUS_OPTIONS.includes(String(post.status || '').toUpperCase()) && post.status && (
+                        <option value={post.status}>{post.status}</option>
+                      )}
+                      {STATUS_OPTIONS.map((st) => (
+                        <option key={st} value={st} className={isDark ? 'bg-[#181924] text-white' : 'bg-white text-zinc-900'}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <div className="flex items-center gap-1">
+                      <EditableCell
+                        value={post.postedLink}
+                        disabled={!canManage}
+                        placeholder="https://..."
+                        onCommit={(val) => onUpdatePost(post.id, { postedLink: val })}
+                      />
+                      {post.postedLink && (
+                        <a
+                          href={post.postedLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open Posted Link"
+                          className="p-1 text-emerald-400 hover:text-emerald-300 shrink-0"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  </td>
+
+                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                    <EditableCell
+                      value={post.clientRemarks}
+                      disabled={!canManage}
+                      placeholder="Add remarks..."
+                      onCommit={(val) => onUpdatePost(post.id, { clientRemarks: val })}
+                    />
+                  </td>
+
+                  {postSheetColumns.map((col) => (
+                    <td key={col.id} className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                      <EditableCell
+                        value={post.extraCols?.[col.id] ?? ''}
+                        disabled={!canManage}
+                        placeholder="—"
+                        onCommit={(val) =>
+                          onUpdatePost(post.id, {
+                            extraCols: { ...(post.extraCols || {}), [col.id]: val }
+                          })
+                        }
+                      />
+                    </td>
+                  ))}
+
+                  {canManage && (
+                    <td className="py-1.5 px-2 text-center">
+                      <button
+                        onClick={() => onDeletePost && onDeletePost(post.id)}
+                        title="Delete row"
+                        className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
