@@ -9,7 +9,15 @@ import {
   AlertTriangle,
   Mail
 } from 'lucide-react';
-import { PERMISSION_CATALOG, ROLE_PRESETS, ALL_PERMISSIONS } from '../constants/permissions';
+import {
+  PERMISSION_CATALOG,
+  ROLE_PRESETS,
+  ALL_PERMISSIONS,
+  WORK_ROLES,
+  parseWorkRoles,
+  formatWorkRoles,
+  getCombinedPermissionsForRoles
+} from '../constants/permissions';
 
 export default function AccessControlView({
   adminUsers = [],
@@ -17,6 +25,8 @@ export default function AccessControlView({
   currentUser,
   isDark = true,
   googleClientId = '',
+  searchQuery = '',
+  onNavigateTab,
   onCreateAdminUser,
   onUpdateUserAccess,
   onDeleteAdminUser
@@ -26,7 +36,7 @@ export default function AccessControlView({
     name: '',
     allowedGoogleEmail: '',
     role: 'INTERN',
-    department: 'DIGITAL MARKETING',
+    rolesSelected: ['MARKETING'],
     password: ''
   });
   const [statusMsg, setStatusMsg] = useState('');
@@ -39,15 +49,21 @@ export default function AccessControlView({
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!newUser.name.trim() || !newUser.allowedGoogleEmail.trim()) return;
+    const assignedRoles = newUser.rolesSelected.length > 0 ? newUser.rolesSelected : ['TECH'];
+    const deptPerms = newUser.role === 'ADMIN'
+      ? ALL_PERMISSIONS
+      : getCombinedPermissionsForRoles(assignedRoles);
     await onCreateAdminUser({
-      ...newUser,
+      name: newUser.name,
+      role: newUser.role,
+      department: formatWorkRoles(assignedRoles),
       email: newUser.allowedGoogleEmail.trim().toLowerCase(),
       allowedGoogleEmail: newUser.allowedGoogleEmail.trim().toLowerCase(),
-      permissions: ROLE_PRESETS[newUser.role] || ROLE_PRESETS.INTERN
+      permissions: deptPerms
     });
-    setNewUser({ name: '', allowedGoogleEmail: '', role: 'INTERN', department: 'DIGITAL MARKETING', password: '' });
+    setNewUser({ name: '', allowedGoogleEmail: '', role: 'INTERN', rolesSelected: ['MARKETING'], password: '' });
     setShowAddForm(false);
-    flash('Authorized user added to Google Allowlist');
+    flash('Authorized user added with assigned roles');
   };
 
   const togglePermission = async (user, permKey) => {
@@ -156,14 +172,33 @@ export default function AccessControlView({
               </select>
             </div>
             <div>
-              <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">Department</label>
-              <input
-                type="text"
-                value={newUser.department}
-                onChange={(e) => setNewUser({ ...newUser, department: e.target.value })}
-                placeholder="TECH / DIGITAL MARKETING"
-                className={inputClass}
-              />
+              <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">Work Roles (Select 1, 2, or All 3)</label>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {WORK_ROLES.map((wr) => {
+                  const active = newUser.rolesSelected.includes(wr.key);
+                  return (
+                    <button
+                      key={wr.key}
+                      type="button"
+                      onClick={() => {
+                        const next = active
+                          ? (newUser.rolesSelected.length > 1 ? newUser.rolesSelected.filter((r) => r !== wr.key) : newUser.rolesSelected)
+                          : [...newUser.rolesSelected, wr.key];
+                        setNewUser({ ...newUser, rolesSelected: next });
+                      }}
+                      className={`px-3 py-2 rounded-xl text-[11px] font-bold border transition-all ${
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                          : isDark
+                          ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                          : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {active ? '✓ ' : ''}{wr.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
           <div className="flex items-center justify-between pt-2">
@@ -182,7 +217,18 @@ export default function AccessControlView({
 
       {/* User Permissions & Allowlist Cards */}
       <div className="space-y-4">
-        {adminUsers.map((u) => {
+        {adminUsers
+          .filter((u) => {
+            const q = searchQuery.toLowerCase().trim();
+            if (!q) return true;
+            return (
+              (u.name || '').toLowerCase().includes(q) ||
+              (u.email || '').toLowerCase().includes(q) ||
+              (u.allowedGoogleEmail || '').toLowerCase().includes(q) ||
+              (u.department || '').toLowerCase().includes(q)
+            );
+          })
+          .map((u) => {
           const isSelf = u.id === currentUser?.id;
           const isAdmin = u.role === 'ADMIN';
           const perms = isAdmin ? ALL_PERMISSIONS : (u.permissions || []);
@@ -233,8 +279,41 @@ export default function AccessControlView({
                   </div>
                 </div>
 
-                {/* Role & Login Enable Controls */}
+                {/* Role, Multi-Work-Role & Login Enable Controls */}
                 <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {WORK_ROLES.map((wr) => {
+                      const userRoles = parseWorkRoles(u.department);
+                      const active = userRoles.includes(wr.key);
+                      return (
+                        <button
+                          key={wr.key}
+                          type="button"
+                          onClick={() => {
+                            const nextRoles = active
+                              ? (userRoles.length > 1 ? userRoles.filter((r) => r !== wr.key) : userRoles)
+                              : [...userRoles, wr.key];
+                            const nextDept = formatWorkRoles(nextRoles);
+                            onUpdateUserAccess(u.id, {
+                              department: nextDept,
+                              ...(u.role !== 'ADMIN' ? { permissions: getCombinedPermissionsForRoles(nextRoles) } : {})
+                            });
+                            flash(`${u.name} roles: ${nextDept}`);
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-500'
+                              : isDark
+                              ? 'bg-zinc-900 border-white/10 text-zinc-400 hover:text-white'
+                              : 'bg-zinc-100 border-zinc-200 text-zinc-500 hover:text-zinc-900'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}{wr.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <select
                     disabled={isSelf}
                     value={u.role}
@@ -270,6 +349,16 @@ export default function AccessControlView({
                     {u.loginEnabled ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>{u.loginEnabled ? 'Login Allowed' : 'Login Blocked'}</span>
                   </button>
+
+                  {!isAdmin && onNavigateTab && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('Team', { search: u.name })}
+                      className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 border border-sky-500/20"
+                    >
+                      Team Card ↗
+                    </button>
+                  )}
 
                   {!isSelf && (
                     <button

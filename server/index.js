@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dbType, initDatabase, queryAll, queryOne, execute, logAudit } from './db.js';
 import { signToken, sanitizeUser, requireAuth, requireRole, requirePermission } from './auth.js';
 import { addSseClient, broadcastEvent } from './events.js';
-import { ALL_PERMISSIONS, ROLE_PRESETS } from '../src/constants/permissions.js';
+import { ALL_PERMISSIONS, ROLE_PRESETS, parseWorkRoles, getCombinedPermissionsForRoles } from '../src/constants/permissions.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -570,8 +570,11 @@ app.patch('/api/admin/users/:id/access', requireAuth, requireRole('ADMIN'), asyn
   const existing = await queryOne('SELECT * FROM users WHERE id = ?', [id]);
   if (!existing) return res.status(404).json({ error: 'User not found' });
 
-  const { role, allowedGoogleEmail, loginEnabled, permissions } = req.body || {};
+  const { role, department, allowedGoogleEmail, loginEnabled, permissions } = req.body || {};
   const nextRole = role && ['ADMIN', 'EMPLOYEE', 'INTERN'].includes(role) ? role : existing.role;
+  const nextDept = department !== undefined && String(department).trim()
+    ? String(department).trim().toUpperCase()
+    : existing.department;
   const nextGoogle = allowedGoogleEmail !== undefined ? allowedGoogleEmail.trim().toLowerCase() : existing.allowed_google_email;
   const nextEnabled = loginEnabled !== undefined ? (loginEnabled ? 1 : 0) : existing.login_enabled;
   const nextPerms = Array.isArray(permissions)
@@ -582,9 +585,13 @@ app.patch('/api/admin/users/:id/access', requireAuth, requireRole('ADMIN'), asyn
   const clearSub = nextGoogle !== existing.allowed_google_email ? '' : existing.google_sub;
 
   await execute(
-    `UPDATE users SET role = ?, allowed_google_email = ?, google_sub = ?, login_enabled = ?, permissions_json = ? WHERE id = ?`,
-    [nextRole, nextGoogle, clearSub, nextEnabled, nextPerms, id]
+    `UPDATE users SET role = ?, department = ?, allowed_google_email = ?, google_sub = ?, login_enabled = ?, permissions_json = ? WHERE id = ?`,
+    [nextRole, nextDept, nextGoogle, clearSub, nextEnabled, nextPerms, id]
   );
+
+  if (nextDept !== existing.department) {
+    await execute(`UPDATE attendance SET department = ? WHERE user_id = ?`, [nextDept, id]);
+  }
 
   await logAudit({
     actor: req.user,
@@ -676,11 +683,16 @@ app.get('/api/members', requireAuth, async (_req, res) => {
 });
 
 app.post('/api/members', requireAuth, requireRole('ADMIN'), async (req, res) => {
-  const { name, email, department = 'TECH', role = 'INTERN', avatarBg = 'bg-indigo-600', password } = req.body || {};
+  const { name, email, allowedGoogleEmail, department = 'TECH', role = 'INTERN', avatarBg = 'bg-indigo-600', password, permissions } = req.body || {};
   if (!name || !email) {
     return res.status(400).json({ error: 'Name and email are required' });
   }
-  const existing = await queryOne('SELECT id FROM users WHERE lower(email) = lower(?)', [email.trim()]);
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanGoogle = (allowedGoogleEmail || cleanEmail).trim().toLowerCase();
+  const existing = await queryOne(
+    'SELECT id FROM users WHERE lower(email) = lower(?) OR lower(allowed_google_email) = lower(?)',
+    [cleanEmail, cleanGoogle]
+  );
   if (existing) {
     return res.status(409).json({ error: 'A member with this email already exists' });
   }
@@ -688,17 +700,25 @@ app.post('/api/members', requireAuth, requireRole('ADMIN'), async (req, res) => 
   const id = `m-${Date.now()}`;
   const avatar = name.trim().charAt(0).toUpperCase();
   const passwordHash = bcrypt.hashSync(password || process.env.DEFAULT_MEMBER_PASSWORD || 'member123', 10);
+  const deptUpper = String(department || 'TECH').toUpperCase();
+  const targetRole = ['EMPLOYEE', 'INTERN'].includes(role) ? role : 'INTERN';
+  const parsedRoles = parseWorkRoles(deptUpper);
+  const targetPerms = Array.isArray(permissions) && permissions.length > 0
+    ? permissions
+    : (getCombinedPermissionsForRoles(parsedRoles).length > 0
+      ? getCombinedPermissionsForRoles(parsedRoles)
+      : (ROLE_PRESETS[targetRole] || ROLE_PRESETS.INTERN));
 
   await execute(
-    `INSERT INTO users (id, name, email, password_hash, role, department, performance_rate, score, avatar, avatar_bg)
-     VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-    [id, name.trim(), email.trim(), passwordHash, role, department.toUpperCase(), avatar, avatarBg]
+    `INSERT INTO users (id, name, email, password_hash, role, department, performance_rate, score, avatar, avatar_bg, allowed_google_email, login_enabled, permissions_json)
+     VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, 1, ?)`,
+    [id, name.trim(), cleanEmail, passwordHash, targetRole, deptUpper, avatar, avatarBg, cleanGoogle, JSON.stringify(targetPerms)]
   );
 
   await execute(
     `INSERT INTO attendance (id, name, user_id, department, status, check_in, notes)
      VALUES (?, ?, ?, ?, 'ABSENT', '-', 'New member')`,
-    [`att-${Date.now()}`, name.trim(), id, department.toUpperCase()]
+    [`att-${Date.now()}`, name.trim(), id, deptUpper]
   );
 
   await logAudit({ actor: req.user, action: 'MEMBER_CREATED', entityType: 'MEMBER', entityId: id, details: `Added ${name} (${department})` });

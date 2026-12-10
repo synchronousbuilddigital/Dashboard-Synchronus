@@ -8,13 +8,17 @@ export default function AddMemberModal({ isOpen, onClose, onAddMember }) {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [department, setDepartment] = useState('DIGITAL MARKETING');
+  const [allowedGoogleEmail, setAllowedGoogleEmail] = useState('');
+  const [role, setRole] = useState('INTERN');
+  const [rolesSelected, setRolesSelected] = useState(['MARKETING']);
 
   useEffect(() => {
     if (isOpen) {
       setName('');
       setEmail('');
-      setDepartment('DIGITAL MARKETING');
+      setAllowedGoogleEmail('');
+      setRole('INTERN');
+      setRolesSelected(['MARKETING']);
     }
   }, [isOpen]);
 
@@ -28,11 +32,14 @@ export default function AddMemberModal({ isOpen, onClose, onAddMember }) {
     const colors = ['bg-orange-500', 'bg-blue-600', 'bg-purple-600', 'bg-rose-500', 'bg-emerald-600', 'bg-amber-600'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
 
+    const assignedRoles = rolesSelected.length > 0 ? rolesSelected : ['TECH'];
     onAddMember({
       id: `m_${Date.now()}`,
       name,
       email,
-      department,
+      allowedGoogleEmail: (allowedGoogleEmail || email).trim().toLowerCase(),
+      role,
+      department: assignedRoles.join(', '),
       performanceRate: 50,
       activeTasks: 0,
       score: 0,
@@ -89,20 +96,64 @@ export default function AddMemberModal({ isOpen, onClose, onAddMember }) {
             />
           </div>
 
+          <div className="space-y-3">
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1.5 text-[10px]">WORK ROLES (SELECT 1, 2, OR ALL 3)</label>
+              <div className="flex flex-wrap gap-2">
+                {['TECH', 'MARKETING', 'SOCIAL MEDIA'].map((rk) => {
+                  const active = rolesSelected.includes(rk);
+                  return (
+                    <button
+                      key={rk}
+                      type="button"
+                      onClick={() => {
+                        setRolesSelected((prev) =>
+                          prev.includes(rk)
+                            ? (prev.length > 1 ? prev.filter((x) => x !== rk) : prev)
+                            : [...prev, rk]
+                        );
+                      }}
+                      className={`px-3 py-2 rounded-xl text-[11px] font-bold border transition-all ${
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-500'
+                          : isDark
+                          ? 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                          : 'bg-zinc-50 border-zinc-200 text-zinc-600'
+                      }`}
+                    >
+                      {active ? '✓ ' : ''}{rk}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">ACCESS ROLE</label>
+              <select
+                value={role}
+                onChange={e => setRole(e.target.value)}
+                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                }`}
+              >
+                <option value="INTERN">INTERN</option>
+                <option value="EMPLOYEE">EMPLOYEE</option>
+              </select>
+            </div>
+          </div>
+
           <div>
-            <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">DEPARTMENT</label>
-            <select
-              value={department}
-              onChange={e => setDepartment(e.target.value)}
+            <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">ALLOWED GOOGLE ID (FOR LOGIN)</label>
+            <input
+              type="email"
+              value={allowedGoogleEmail}
+              onChange={e => setAllowedGoogleEmail(e.target.value)}
+              placeholder="Defaults to Email Address above"
               className={`w-full p-3 rounded-2xl border outline-none font-bold ${
                 isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
               }`}
-            >
-              <option value="TECH">TECH</option>
-              <option value="DIGITAL MARKETING">DIGITAL MARKETING</option>
-              <option value="CONTENT">CONTENT</option>
-              <option value="OPERATIONS">OPERATIONS</option>
-            </select>
+            />
           </div>
 
           <div className="pt-2">

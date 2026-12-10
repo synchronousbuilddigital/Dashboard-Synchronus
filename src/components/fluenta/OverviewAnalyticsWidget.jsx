@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { BarChart3, CheckSquare, Users, Film, Megaphone, ArrowUpRight } from 'lucide-react';
 
 export default function OverviewAnalyticsWidget({
@@ -9,10 +9,19 @@ export default function OverviewAnalyticsWidget({
   adCampaigns = [],
   clients = [],
   isDark = true,
-  onNavigateTab
+  onNavigateTab,
+  allowedViews = ['ads', 'tasks', 'team', 'content'],
+  defaultView = 'ads',
+  scopeLabel = ''
 }) {
-  const [view, setView] = useState('ads'); // 'ads' | 'tasks' | 'team' | 'content'
+  const [view, setView] = useState(defaultView);
   const [hoveredIdx, setHoveredIdx] = useState(null);
+
+  useEffect(() => {
+    if (!allowedViews.includes(view)) {
+      setView(allowedViews.includes(defaultView) ? defaultView : (allowedViews[0] || 'tasks'));
+    }
+  }, [allowedViews, defaultView, view]);
 
   const cardSurface = isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5';
   const subSurface = isDark ? 'bg-[#13141c] border-white/5' : 'bg-zinc-50 border-zinc-200';
@@ -99,7 +108,7 @@ export default function OverviewAnalyticsWidget({
     { id: 'tasks', label: 'Task Pipeline', icon: CheckSquare },
     { id: 'team', label: 'Team Scores', icon: Users },
     { id: 'content', label: 'Social & Brands', icon: Film }
-  ];
+  ].filter((opt) => allowedViews.includes(opt.id));
 
   return (
     <div className={`p-6 rounded-3xl border shadow-xl ${cardSurface}`}>
@@ -109,9 +118,16 @@ export default function OverviewAnalyticsWidget({
           <div className="flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-indigo-400" />
             <h2 className="text-lg font-extrabold tracking-tight">Live Workspace Analytics</h2>
+            {scopeLabel && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/20">
+                {scopeLabel}
+              </span>
+            )}
           </div>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Switch views below to visualize real database metrics across Ads, Tasks, Team, and Content
+            {scopeLabel
+              ? `Filtered analytics tailored for ${scopeLabel}`
+              : 'Switch views below to visualize real database metrics across Ads, Tasks, Team, and Content'}
           </p>
         </div>
 

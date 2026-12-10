@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { getDepartmentScope, getCombinedPermissionsForRoles, parseWorkRoles } from '../../constants/permissions';
 import { 
   Home, 
   Clock, 
@@ -125,6 +126,7 @@ export default function FluentaApp({
   const [showLeaveForm, setShowLeaveForm] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
   const [pendingCampaignView, setPendingCampaignView] = useState(null);
+  const [adminViewDept, setAdminViewDept] = useState('EXECUTIVE');
 
   const navigateToTab = (tabId, { search = '', campaignView = null } = {}) => {
     setActiveTab(tabId);
@@ -197,15 +199,51 @@ export default function FluentaApp({
     { id: 'Access Control', icon: Shield, adminOnly: true }
   ];
 
+  const effectiveUser = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'ADMIN') return currentUser;
+    if (adminViewDept === 'EXECUTIVE') return currentUser;
+    const previewRoles = parseWorkRoles(adminViewDept);
+    return {
+      ...currentUser,
+      role: 'EMPLOYEE',
+      department: adminViewDept,
+      permissions: getCombinedPermissionsForRoles(previewRoles)
+    };
+  }, [currentUser, adminViewDept]);
+
+  const deptScope = useMemo(() => getDepartmentScope(effectiveUser), [effectiveUser]);
+
+  const effectiveHasPerm = (permKey) => {
+    if (!effectiveUser || effectiveUser.role === 'ADMIN') return true;
+    return Array.isArray(effectiveUser.permissions) && effectiveUser.permissions.includes(permKey);
+  };
+
   const navItems = allNavItems.filter((item) => {
     if (item.adminOnly) return currentUser?.role === 'ADMIN';
-    return hasPerm(item.perm);
+    return effectiveHasPerm(item.perm);
   });
+
+  const scopedTasks = useMemo(
+    () => (deptScope.isUnrestricted ? tasks : tasks.filter(deptScope.matchesTask)),
+    [tasks, deptScope]
+  );
+
+  const scopedClients = useMemo(() => {
+    if (deptScope.isUnrestricted) return clientUnits;
+    const matched = clientUnits.filter(deptScope.matchesProject);
+    return matched.length > 0 ? matched : clientUnits;
+  }, [clientUnits, deptScope]);
+
+  const scopedMembers = useMemo(() => {
+    if (deptScope.isUnrestricted) return members;
+    const matched = members.filter(deptScope.matchesMember);
+    return matched.length > 0 ? matched : members;
+  }, [members, deptScope]);
 
   // Filtering helpers
   const q = searchQuery.toLowerCase().trim();
 
-  const filteredTasks = tasks.filter(t => {
+  const filteredTasks = scopedTasks.filter(t => {
     const matchesSearch = !q || 
       t.title.toLowerCase().includes(q) || 
       t.assignee.toLowerCase().includes(q) || 
@@ -225,7 +263,7 @@ export default function FluentaApp({
     return matchesSearch && matchesBrand;
   });
 
-  const filteredMembers = members.filter(m => {
+  const filteredMembers = scopedMembers.filter(m => {
     return !q ||
       m.name.toLowerCase().includes(q) ||
       m.email.toLowerCase().includes(q) ||
@@ -614,27 +652,57 @@ export default function FluentaApp({
           <div className="space-y-6 animate-in fade-in-50 duration-300">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-3xl font-extrabold tracking-tight">Operations Dashboard</h1>
-                <p className="text-xs text-zinc-400 mt-1">Live metrics across {members.length} team members and {clients.length} client brands</p>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="text-3xl font-extrabold tracking-tight">Operations Dashboard</h1>
+                  {!deptScope.isUnrestricted && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/20 uppercase tracking-wider">
+                      {deptScope.label}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Live metrics across {scopedMembers.length} team members and {scopedClients.length} client brands
+                </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => onOpenTaskModal()}
-                  className={`px-4 py-2 rounded-full text-xs font-bold shadow-sm flex items-center gap-1.5 ${
-                    isDark ? 'bg-white text-zinc-950' : 'bg-[#19181d] text-white'
-                  }`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>New Task</span>
-                </button>
-                <button
-                  onClick={onOpenPostModal}
-                  className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Track Post</span>
-                </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {currentUser?.role === 'ADMIN' && (
+                  <select
+                    value={adminViewDept}
+                    onChange={(e) => setAdminViewDept(e.target.value)}
+                    title="Switch Admin Dashboard Role View"
+                    className={`px-3 py-2 rounded-full text-xs font-bold border outline-none cursor-pointer ${
+                      isDark
+                        ? 'bg-[#181924] border-white/10 text-indigo-300'
+                        : 'bg-white border-zinc-200 text-indigo-700'
+                    }`}
+                  >
+                    <option value="EXECUTIVE">Admin: All 3 Roles</option>
+                    <option value="TECH">Preview: Tech Only</option>
+                    <option value="MARKETING">Preview: Marketing Only</option>
+                    <option value="SOCIAL MEDIA">Preview: Social Media Only</option>
+                  </select>
+                )}
+                {effectiveHasPerm('manage_tasks') && (
+                  <button
+                    onClick={() => onOpenTaskModal()}
+                    className={`px-4 py-2 rounded-full text-xs font-bold shadow-sm flex items-center gap-1.5 ${
+                      isDark ? 'bg-white text-zinc-950' : 'bg-[#19181d] text-white'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>New Task</span>
+                  </button>
+                )}
+                {(effectiveHasPerm('view_posts') || effectiveHasPerm('manage_posts')) && (
+                  <button
+                    onClick={onOpenPostModal}
+                    className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Track Post</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -657,9 +725,9 @@ export default function FluentaApp({
                     </button>
                   </div>
 
-                  {/* Live Deliverable Cards computed from Brand Sync clients */}
+                  {/* Live Deliverable Cards computed from Brands */}
                   <div className="space-y-3">
-                    {clientUnits.slice(0, 3).map((proj, idx) => {
+                    {scopedClients.slice(0, 3).map((proj, idx) => {
                       const styles = [
                         {
                           wrap: isDark ? 'bg-[#3c3072] text-white' : 'bg-[#d8d3f8] text-zinc-900',
@@ -723,7 +791,7 @@ export default function FluentaApp({
                     onClick={() => setActiveTab('Tasks')}
                     className="font-bold text-indigo-500 hover:underline flex items-center gap-1"
                   >
-                    <span>View Kanban ({tasks.length})</span>
+                    <span>View Kanban ({scopedTasks.length})</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -732,14 +800,17 @@ export default function FluentaApp({
               {/* Right Column: Interactive Multi-View Workspace Analytics (8 cols) */}
               <div className="lg:col-span-8 space-y-5">
                 <OverviewAnalyticsWidget
-                  tasks={tasks}
-                  posts={posts}
-                  reels={reels}
-                  members={members}
-                  adCampaigns={adCampaigns}
-                  clients={clientUnits}
+                  tasks={scopedTasks}
+                  posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
+                  reels={deptScope.hasRole('SOCIAL MEDIA') ? reels : []}
+                  members={scopedMembers}
+                  adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
+                  clients={scopedClients}
                   isDark={isDark}
                   onNavigateTab={navigateToTab}
+                  allowedViews={deptScope.overviewViews}
+                  defaultView={deptScope.defaultOverviewView}
+                  scopeLabel={deptScope.isUnrestricted ? '' : deptScope.label}
                 />
 
                 {/* Bottom Row: Active Tasks Progress & Team Leaderboard */}
@@ -762,7 +833,7 @@ export default function FluentaApp({
                     </div>
 
                     <div className="space-y-3">
-                      {tasks.slice(0, 4).map((t) => {
+                      {scopedTasks.slice(0, 4).map((t) => {
                         const pct = t.column === 'COMPLETED' ? 100 : t.column === 'WORKING' ? 55 : 15;
                         const icon = t.category === 'CONTENT' ? '🎥' : t.category === 'DESIGN' ? '🎨' : t.category === 'TECH' ? '⚡' : '📦';
                         return (
@@ -810,7 +881,7 @@ export default function FluentaApp({
                     </div>
 
                     <div className="space-y-3">
-                      {[...members].sort((a, b) => b.score - a.score).slice(0, 4).map((m) => (
+                      {[...scopedMembers].sort((a, b) => b.score - a.score).slice(0, 4).map((m) => (
                         <div key={m.id} className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
                             <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold text-white shadow-sm ${m.avatarBg}`}>
@@ -874,20 +945,37 @@ export default function FluentaApp({
                         <div>
                           <h3 className="font-extrabold text-base leading-tight">{m.name}</h3>
                           <p className="text-xs text-zinc-400 font-medium truncate max-w-[170px]">{m.email}</p>
-                          <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40">
-                            {m.department}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40">
+                              {m.department}
+                            </span>
+                            {m.role && (
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-purple-500/15 text-purple-400 border border-purple-500/20">
+                                {m.role}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
                       {currentUser?.role === 'ADMIN' && (
-                        <button
-                          onClick={() => onDeleteMember(m.id)}
-                          className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                          title="Delete Member"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => navigateToTab('Access Control', { search: m.name })}
+                            className="px-2 py-1 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 border border-indigo-500/20"
+                            title="Manage Role & Access Control"
+                          >
+                            Access ↗
+                          </button>
+                          <button
+                            onClick={() => onDeleteMember(m.id)}
+                            className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            title="Delete Member"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -1493,11 +1581,11 @@ export default function FluentaApp({
         {/* =================================================== */}
         {activeTab === 'Brands' && (
           <BrandSyncView
-            clients={clientUnits}
-            tasks={tasks}
-            posts={posts}
-            reels={reels}
-            adCampaigns={adCampaigns}
+            clients={scopedClients}
+            tasks={scopedTasks}
+            posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
+            reels={deptScope.hasRole('SOCIAL MEDIA') ? reels : []}
+            adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
             calendarEvents={calendarEvents}
             isDark={isDark}
             searchQuery={searchQuery}
@@ -1534,11 +1622,11 @@ export default function FluentaApp({
             isDark={isDark}
             searchQuery={searchQuery}
             calendarEvents={calendarEvents}
-            tasks={tasks}
-            posts={posts}
+            tasks={scopedTasks}
+            posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
             timeOffList={timeOffList}
-            clients={clientUnits}
-            adCampaigns={adCampaigns}
+            clients={scopedClients}
+            adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
             onOpenEventModal={onOpenEventModal}
             onDeleteEvent={onDeleteEvent}
             onUpdateEventStatus={onUpdateEventStatus}
@@ -1590,6 +1678,8 @@ export default function FluentaApp({
             currentUser={currentUser}
             isDark={isDark}
             googleClientId={googleClientId}
+            searchQuery={searchQuery}
+            onNavigateTab={navigateToTab}
             onCreateAdminUser={onCreateAdminUser}
             onUpdateUserAccess={onUpdateUserAccess}
             onDeleteAdminUser={onDeleteAdminUser}
