@@ -37,7 +37,9 @@ import {
   Megaphone,
   Palette,
   Table2,
-  LayoutGrid
+  LayoutGrid,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import CalendarEventsView from '../CalendarEventsView';
@@ -130,6 +132,7 @@ export default function FluentaApp({
   const [taskColumnFilter, setTaskColumnFilter] = useState('ALL');
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverCol, setDragOverCol] = useState(null);
+  const [expandedTaskId, setExpandedTaskId] = useState(null);
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [postViewMode, setPostViewMode] = useState('CARDS');
   const [reelCategoryFilter, setReelCategoryFilter] = useState('ALL');
@@ -202,7 +205,7 @@ export default function FluentaApp({
     { id: 'Tasks', icon: CheckSquare, perm: 'view_tasks' },
     { id: 'Post Tracker', icon: BookOpen, perm: 'view_posts' },
     { id: 'Campaigns / Ads', icon: Megaphone, perm: 'view_ads' },
-    { id: 'Time Off', icon: Clock, perm: 'view_timeoff' },
+    { id: 'Time Off', icon: Clock, perm: 'approve_timeoff' },
     { id: 'Brands', icon: Briefcase, perm: 'view_brandsync' },
     { id: 'Attendance', icon: UserCheck, perm: 'view_attendance' },
     { id: 'Audit Log', icon: Activity, perm: 'view_audit' },
@@ -801,7 +804,7 @@ export default function FluentaApp({
                     onClick={() => setActiveTab('Tasks')}
                     className="font-bold text-indigo-500 hover:underline flex items-center gap-1"
                   >
-                    <span>View Kanban ({scopedTasks.length})</span>
+                    <span>View Tasks ({scopedTasks.length})</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -838,7 +841,7 @@ export default function FluentaApp({
                         onClick={() => setActiveTab('Tasks')}
                         className="text-xs text-zinc-400 font-semibold cursor-pointer hover:text-zinc-600 dark:hover:text-white"
                       >
-                        Kanban ▾
+                        Tasks Board ▾
                       </span>
                     </div>
 
@@ -1161,7 +1164,9 @@ export default function FluentaApp({
                             {draggedTaskId ? `Drop task into ${col}` : `No ${col.toLowerCase()} tasks`}
                           </div>
                         )}
-                        {colTasks.map((t) => (
+                        {colTasks.map((t) => {
+                          const isTaskOpen = expandedTaskId === t.id;
+                          return (
                           <div 
                             key={t.id}
                             draggable
@@ -1174,7 +1179,7 @@ export default function FluentaApp({
                               setDraggedTaskId(null);
                               setDragOverCol(null);
                             }}
-                            className={`p-5 rounded-2xl border transition-all space-y-3 cursor-grab active:cursor-grabbing ${
+                            className={`rounded-2xl border transition-all overflow-hidden cursor-grab active:cursor-grabbing ${
                               String(draggedTaskId) === String(t.id)
                                 ? 'opacity-50 scale-[0.98] ring-2 ring-indigo-500/50'
                                 : 'hover:border-indigo-500/30'
@@ -1182,90 +1187,106 @@ export default function FluentaApp({
                               isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200'
                             }`}
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <h3 className="font-extrabold text-sm">{t.title}</h3>
+                            {/* Compact Task Dropdown Header */}
+                            <button
+                              type="button"
+                              onClick={() => setExpandedTaskId(isTaskOpen ? null : t.id)}
+                              className="w-full p-4 flex items-start justify-between gap-2 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <h3 className="font-extrabold text-sm leading-snug truncate">{t.title}</h3>
                                 <div className="flex items-center gap-2 mt-1">
                                   <span className="text-[11px] font-bold text-zinc-400 uppercase">{t.assignee}</span>
                                   <span className="text-[10px] font-mono text-zinc-400 bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.2 rounded">{t.code}</span>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1">
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300">
                                   {t.platform}
                                 </span>
-                                {onDeleteTask && (
-                                  <button
-                                    onClick={() => onDeleteTask(t.id)}
-                                    className="p-1 text-zinc-400 hover:text-rose-500"
-                                    title="Delete task"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
+                                {isTaskOpen ? (
+                                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                                 )}
                               </div>
-                            </div>
+                            </button>
 
-                            <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 text-[11px] space-y-1 text-zinc-400">
-                              <div className="flex items-center gap-3">
-                                {t.rawAssetUrl && (
-                                  <a href={t.rawAssetUrl} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline flex items-center gap-1 font-semibold">
-                                    <span>RAW ASSET</span>
-                                    <ExternalLink className="w-2.5 h-2.5" />
-                                  </a>
-                                )}
-                                {t.finalOutputUrl && (
-                                  <a href={t.finalOutputUrl} target="_blank" rel="noreferrer" className="text-purple-500 hover:underline flex items-center gap-1 font-semibold">
-                                    <span>FINAL OUTPUT</span>
-                                    <ExternalLink className="w-2.5 h-2.5" />
-                                  </a>
-                                )}
-                              </div>
-                              <div>SCHEDULED: <strong>{t.scheduledDate}</strong> at <strong>{t.scheduledTime}</strong></div>
-                              {t.adminNotes && (
-                                <div className="italic text-zinc-500 border-l border-indigo-500 pl-2 mt-1 text-[10px]">
-                                  "{t.adminNotes}"
+                            {/* Expanded Task Dropdown Details */}
+                            {isTaskOpen && (
+                              <div className="px-4 pb-4 pt-2 border-t border-zinc-200/50 dark:border-white/5 space-y-3">
+                                <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 text-[11px] space-y-1 text-zinc-400">
+                                  <div className="flex items-center gap-3">
+                                    {t.rawAssetUrl && (
+                                      <a href={t.rawAssetUrl} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline flex items-center gap-1 font-semibold">
+                                        <span>RAW ASSET</span>
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                      </a>
+                                    )}
+                                    {t.finalOutputUrl && (
+                                      <a href={t.finalOutputUrl} target="_blank" rel="noreferrer" className="text-purple-500 hover:underline flex items-center gap-1 font-semibold">
+                                        <span>FINAL OUTPUT</span>
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                      </a>
+                                    )}
+                                  </div>
+                                  <div>SCHEDULED: <strong>{t.scheduledDate}</strong> at <strong>{t.scheduledTime}</strong></div>
+                                  {t.adminNotes && (
+                                    <div className="italic text-zinc-500 border-l border-indigo-500 pl-2 mt-1 text-[10px]">
+                                      "{t.adminNotes}"
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                            </div>
 
-                            <div className="flex items-center justify-between pt-2 border-t border-zinc-200/50 dark:border-white/5">
-                              <button
-                                onClick={() => onOpenChat(t)}
-                                className="flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                                <span>CHAT ({t.chats ? t.chats.length : 0})</span>
-                              </button>
+                                <div className="flex items-center justify-between pt-1">
+                                  <button
+                                    onClick={() => onOpenChat(t)}
+                                    className="flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                    <span>CHAT ({t.chats ? t.chats.length : 0})</span>
+                                  </button>
 
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => onOpenTaskModal(t)}
-                                  className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
-                                  title="Edit Task"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                {col === 'PENDING' && (
-                                  <button
-                                    onClick={() => onUpdateTaskColumn(t.id, 'WORKING')}
-                                    className="px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600 text-white"
-                                  >
-                                    START
-                                  </button>
-                                )}
-                                {col !== 'COMPLETED' && (
-                                  <button
-                                    onClick={() => onUpdateTaskColumn(t.id, 'COMPLETED')}
-                                    className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600 text-white"
-                                  >
-                                    DONE
-                                  </button>
-                                )}
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      onClick={() => onOpenTaskModal(t)}
+                                      className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
+                                      title="Edit Task"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    {onDeleteTask && (
+                                      <button
+                                        onClick={() => onDeleteTask(t.id)}
+                                        className="p-1 text-zinc-400 hover:text-rose-500"
+                                        title="Delete task"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                    {col === 'PENDING' && (
+                                      <button
+                                        onClick={() => onUpdateTaskColumn(t.id, 'WORKING')}
+                                        className="px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600 text-white"
+                                      >
+                                        START
+                                      </button>
+                                    )}
+                                    {col !== 'COMPLETED' && (
+                                      <button
+                                        onClick={() => onUpdateTaskColumn(t.id, 'COMPLETED')}
+                                        className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600 text-white"
+                                      >
+                                        DONE
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -1334,7 +1355,7 @@ export default function FluentaApp({
                   className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>+ Track Post</span>
+                  <span>Track Post</span>
                 </button>
               </div>
             </div>
@@ -1447,7 +1468,7 @@ export default function FluentaApp({
         {/* =================================================== */}
         {/* VIEW 5: TIME OFF                                    */}
         {/* =================================================== */}
-        {activeTab === 'Time Off' && (
+        {activeTab === 'Time Off' && (effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN') && (
           <div className="space-y-6 animate-in fade-in-50 duration-300">
             <div className="flex items-center justify-between">
               <div>
@@ -1656,13 +1677,199 @@ export default function FluentaApp({
         {/* VIEW 8: ATTENDANCE HQ                               */}
         {/* =================================================== */}
         {activeTab === 'Attendance' && (
-          <AttendanceMonSatView
-            attendance={attendance}
-            attendanceLogs={attendanceLogs}
-            isDark={isDark}
-            searchQuery={searchQuery}
-            onMarkDailyAttendance={onMarkDailyAttendance}
-          />
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <AttendanceMonSatView
+              attendance={attendance}
+              attendanceLogs={attendanceLogs}
+              isDark={isDark}
+              searchQuery={searchQuery}
+              canManageAttendance={effectiveHasPerm('manage_attendance') || currentUser?.role === 'ADMIN'}
+              currentUserName={currentUser?.name || ''}
+              onMarkDailyAttendance={onMarkDailyAttendance}
+            />
+
+            {/* Employee / Intern Leave Request Submission & Status */}
+            <div className={`p-6 rounded-3xl border shadow-xl space-y-5 ${
+              isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+            }`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold tracking-tight">Request Leave</h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Submit a time-off request for Admin approval and track your request status
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setLeaveForm((prev) => ({
+                      ...prev,
+                      user: (currentUser?.name || prev.user || 'MEMBER').toUpperCase()
+                    }));
+                    setShowLeaveForm((prev) => !prev);
+                  }}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{showLeaveForm ? 'Close Form' : 'Request Leave'}</span>
+                </button>
+              </div>
+
+              {showLeaveForm && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!leaveForm.from || !leaveForm.to || !leaveForm.reason) {
+                      alert('Please complete all leave fields.');
+                      return;
+                    }
+                    const requesterName = (
+                      currentUser?.role === 'ADMIN' || effectiveHasPerm('approve_timeoff')
+                        ? leaveForm.user
+                        : (currentUser?.name || leaveForm.user)
+                    ).toUpperCase();
+                    if (onAddLeaveRequest) {
+                      onAddLeaveRequest({
+                        id: Date.now(),
+                        user: requesterName,
+                        from: leaveForm.from,
+                        to: leaveForm.to,
+                        days: Number(leaveForm.days) || 1,
+                        reason: leaveForm.reason,
+                        status: 'PENDING'
+                      });
+                    }
+                    setShowLeaveForm(false);
+                    setLeaveForm({ user: (currentUser?.name || 'MEMBER').toUpperCase(), from: '', to: '', days: 1, reason: '' });
+                  }}
+                  className={`p-5 rounded-2xl border space-y-4 ${
+                    isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200'
+                  }`}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Member</label>
+                      {currentUser?.role === 'ADMIN' || effectiveHasPerm('approve_timeoff') ? (
+                        <select
+                          value={leaveForm.user}
+                          onChange={(e) => setLeaveForm({ ...leaveForm, user: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                        >
+                          {members.map(m => (
+                            <option key={m.id} value={m.name.toUpperCase()}>{m.name.toUpperCase()}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          readOnly
+                          value={(currentUser?.name || '').toUpperCase()}
+                          className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-800/70 border border-zinc-200 dark:border-white/5 text-zinc-500 font-bold"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">From Date</label>
+                      <input
+                        type="date"
+                        value={leaveForm.from}
+                        onChange={(e) => setLeaveForm({ ...leaveForm, from: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">To Date</label>
+                      <input
+                        type="date"
+                        value={leaveForm.to}
+                        onChange={(e) => setLeaveForm({ ...leaveForm, to: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Total Days</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={leaveForm.days}
+                        onChange={(e) => setLeaveForm({ ...leaveForm, days: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Reason</label>
+                    <input
+                      type="text"
+                      placeholder="E.g., Medical appointment, Family obligation..."
+                      value={leaveForm.reason}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                      required
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowLeaveForm(false)}
+                      className="px-4 py-1.5 rounded-full text-xs font-bold bg-zinc-200 dark:bg-zinc-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-1.5 rounded-full text-xs font-bold bg-purple-600 text-white"
+                    >
+                      Submit Request
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {(() => {
+                const myRequests = (effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN')
+                  ? timeOffList
+                  : timeOffList.filter(
+                      (item) => String(item.user || '').toUpperCase() === String(currentUser?.name || '').toUpperCase()
+                    );
+                if (myRequests.length === 0) {
+                  return (
+                    <p className="text-xs text-zinc-400">No leave requests submitted yet.</p>
+                  );
+                }
+                return (
+                  <div className="space-y-2.5">
+                    {myRequests.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+                          isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200/70'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold">
+                            {item.user} • <span className="font-mono text-zinc-400">{item.from} – {item.to} ({item.days}d)</span>
+                          </div>
+                          <div className="text-[11px] text-zinc-400 italic mt-0.5">"{item.reason}"</div>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${
+                          item.status === 'APPROVED'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                            : item.status === 'PENDING'
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                            : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                        }`}>
+                          {item.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
         )}
         {/* =================================================== */}
         {/* VIEW: CALENDAR & EVENTS                             */}

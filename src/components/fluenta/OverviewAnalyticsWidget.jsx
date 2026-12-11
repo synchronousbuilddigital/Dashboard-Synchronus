@@ -290,7 +290,7 @@ export default function OverviewAnalyticsWidget({
                   onClick={() => onNavigateTab('Tasks')}
                   className="text-xs font-bold text-indigo-400 hover:underline flex items-center gap-1"
                 >
-                  <span>Open Kanban</span>
+                  <span>Open Tasks</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               )}

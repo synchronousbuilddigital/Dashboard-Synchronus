@@ -1,4 +1,6 @@
 import pg from 'pg';
+import dns from 'node:dns';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,10 +27,44 @@ export const dbType = isPostgres ? 'postgres' : 'sqlite';
 let sqliteDb = null;
 let pgPool = null;
 
+function fallbackLookup(hostname, options, callback) {
+  if (typeof options === 'function') {
+    callback = options;
+    options = {};
+  }
+  dns.lookup(hostname, options, (err, address, family) => {
+    if (!err) return callback(null, address, family);
+    const resolver = new dns.Resolver();
+    resolver.setServers(['8.8.8.8', '1.1.1.1']);
+    resolver.resolve4(hostname, (rErr, addresses) => {
+      if (rErr || !addresses || addresses.length === 0) {
+        return callback(err);
+      }
+      if (options?.all) {
+        return callback(null, addresses.map((addr) => ({ address: addr, family: 4 })));
+      }
+      return callback(null, addresses[0], 4);
+    });
+  });
+}
+
+function createPgStream() {
+  const socket = new net.Socket();
+  const origConnect = socket.connect.bind(socket);
+  socket.connect = (port, host, cb) => {
+    if (typeof port === 'object' && port !== null) {
+      return origConnect({ ...port, lookup: fallbackLookup }, host);
+    }
+    return origConnect({ port, host, lookup: fallbackLookup }, cb);
+  };
+  return socket;
+}
+
 if (isPostgres) {
   pgPool = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
+    stream: createPgStream
   });
 } else {
   const { DatabaseSync } = await import('node:sqlite');

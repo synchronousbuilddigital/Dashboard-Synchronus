@@ -642,16 +642,24 @@ app.delete('/api/admin/users/:id', requireAuth, requireRole('ADMIN'), async (req
 // ===================================================
 app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const canViewAudit = req.user.role === 'ADMIN' || req.user.permissions?.includes('view_audit');
+  const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
+  const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
     queryAll('SELECT id, label, sort_order AS "sortOrder" FROM post_sheet_columns ORDER BY sort_order ASC, created_at ASC'),
-    queryAll('SELECT * FROM time_off ORDER BY created_at DESC'),
+    canReviewTimeOff
+      ? queryAll('SELECT * FROM time_off ORDER BY created_at DESC')
+      : queryAll('SELECT * FROM time_off WHERE user_id = ? OR lower(user_name) = lower(?) ORDER BY created_at DESC', [req.user.id, req.user.name]),
     queryAll('SELECT * FROM reels ORDER BY created_at DESC'),
     queryAll('SELECT * FROM clients ORDER BY created_at DESC'),
-    queryAll('SELECT * FROM attendance ORDER BY id ASC'),
-    queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, member_name ASC'),
+    canManageAttendance
+      ? queryAll('SELECT * FROM attendance ORDER BY id ASC')
+      : queryAll('SELECT * FROM attendance WHERE user_id = ? OR lower(name) = lower(?) ORDER BY id ASC', [req.user.id, req.user.name]),
+    canManageAttendance
+      ? queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, member_name ASC')
+      : queryAll('SELECT * FROM attendance_logs WHERE lower(member_name) = lower(?) ORDER BY date DESC, member_name ASC', [req.user.name]),
     canViewAudit ? queryAll('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50') : Promise.resolve([]),
     queryAll('SELECT * FROM calendar_events ORDER BY event_date ASC, id DESC'),
     queryAll('SELECT * FROM ad_campaigns ORDER BY start_date DESC, id DESC'),
@@ -905,7 +913,7 @@ app.get('/api/posts', requireAuth, async (_req, res) => {
 
 app.post('/api/posts', requireAuth, requirePermission('manage_posts'), async (req, res) => {
   const b = req.body || {};
-  if (!b.company && !b.title) return res.status(400).json({ error: 'Company or title is required' });
+  if (!b.blank && !b.company && !b.title) return res.status(400).json({ error: 'Company or title is required' });
 
   const id = b.id || `p-${Date.now()}`;
   const extraColsJson = JSON.stringify(b.extraCols && typeof b.extraCols === 'object' ? b.extraCols : {});
@@ -913,14 +921,25 @@ app.post('/api/posts', requireAuth, requirePermission('manage_posts'), async (re
     `INSERT INTO posts (id, date, day_label, badge, company, content_id, title, time, type, assigned_to, status, live_link, posted_link, client_remarks, extra_cols_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      id, b.date || '', b.dayLabel || 'MONDAY, 15-06-2026', b.badge || 'JUNE-26',
-      b.company || 'Brand', b.contentId || `SYN${Math.floor(10 + Math.random() * 90)}`,
-      b.title || `${b.type || 'POST'} for ${b.company || 'Brand'}`, b.time || '11:00 AM', b.type || 'STATIC POST', b.assignedTo || 'Kanan',
-      b.status || 'SCHEDULED', b.liveLink || '', b.postedLink || '', b.clientRemarks || '', extraColsJson
+      id,
+      b.date ?? '',
+      b.dayLabel ?? (b.blank ? '' : 'MONDAY, 15-06-2026'),
+      b.badge ?? (b.blank ? '' : 'JUNE-26'),
+      b.company ?? (b.blank ? '' : 'Brand'),
+      b.contentId ?? (b.blank ? '' : `SYN${Math.floor(10 + Math.random() * 90)}`),
+      b.title ?? (b.blank ? '' : `${b.type || 'POST'} for ${b.company || 'Brand'}`),
+      b.time ?? (b.blank ? '' : '11:00 AM'),
+      b.type ?? (b.blank ? '' : 'STATIC POST'),
+      b.assignedTo ?? (b.blank ? '' : 'Kanan'),
+      b.status ?? (b.blank ? '' : 'SCHEDULED'),
+      b.liveLink ?? '',
+      b.postedLink ?? '',
+      b.clientRemarks ?? '',
+      extraColsJson
     ]
   );
 
-  await logAudit({ actor: req.user, action: 'POST_SCHEDULED', entityType: 'POST', entityId: id, details: `${b.company || 'Brand'}: ${b.title || b.contentId || id}` });
+  await logAudit({ actor: req.user, action: 'POST_SCHEDULED', entityType: 'POST', entityId: id, details: `${b.company || 'Blank row'}: ${b.title || b.contentId || id}` });
   broadcastEvent('data_changed', { entity: 'posts' });
 
   const created = await queryOne('SELECT * FROM posts WHERE id = ?', [id]);
@@ -1025,8 +1044,11 @@ app.delete('/api/posts/:id', requireAuth, requirePermission('manage_posts'), asy
 // ===================================================
 // TIME OFF REQUESTS
 // ===================================================
-app.get('/api/timeoff', requireAuth, async (_req, res) => {
-  const rows = await queryAll('SELECT * FROM time_off ORDER BY created_at DESC');
+app.get('/api/timeoff', requireAuth, async (req, res) => {
+  const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
+  const rows = canReviewTimeOff
+    ? await queryAll('SELECT * FROM time_off ORDER BY created_at DESC')
+    : await queryAll('SELECT * FROM time_off WHERE user_id = ? OR lower(user_name) = lower(?) ORDER BY created_at DESC', [req.user.id, req.user.name]);
   res.json(rows.map(formatTimeOff));
 });
 
@@ -1036,7 +1058,8 @@ app.post('/api/timeoff', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'From date, to date, and reason are required' });
   }
   const id = `to-${Date.now()}`;
-  const userName = (b.user || req.user.name).toUpperCase();
+  const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
+  const userName = (canReviewTimeOff && b.user ? b.user : req.user.name).toUpperCase();
 
   await execute(
     `INSERT INTO time_off (id, user_name, user_id, from_date, to_date, days, reason, status)
@@ -1234,12 +1257,15 @@ app.delete('/api/clients/:id', requireAuth, requirePermission('manage_brandsync'
 // ===================================================
 // ATTENDANCE HQ
 // ===================================================
-app.get('/api/attendance', requireAuth, async (_req, res) => {
-  const rows = await queryAll('SELECT * FROM attendance ORDER BY id ASC');
+app.get('/api/attendance', requireAuth, async (req, res) => {
+  const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
+  const rows = canManageAttendance
+    ? await queryAll('SELECT * FROM attendance ORDER BY id ASC')
+    : await queryAll('SELECT * FROM attendance WHERE user_id = ? OR lower(name) = lower(?) ORDER BY id ASC', [req.user.id, req.user.name]);
   res.json(rows.map(formatAttendance));
 });
 
-app.patch('/api/attendance/:id/status', requireAuth, async (req, res) => {
+app.patch('/api/attendance/:id/status', requireAuth, requirePermission('manage_attendance'), async (req, res) => {
   const { id } = req.params;
   const { status } = req.body || {};
   if (!['PRESENT', 'ON LEAVE', 'ABSENT'].includes(status)) {
@@ -1265,9 +1291,19 @@ app.patch('/api/attendance/:id/status', requireAuth, async (req, res) => {
 });
 
 app.post('/api/attendance/mark', requireAuth, async (req, res) => {
+  const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const { attendanceId, name, department = '', date, status } = req.body || {};
   if (!name || !date || !['PRESENT', 'ON LEAVE', 'ABSENT'].includes(status)) {
     return res.status(400).json({ error: 'Name, valid date, and status are required' });
+  }
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (!canManageAttendance) {
+    if (name.trim().toLowerCase() !== String(req.user.name || '').trim().toLowerCase()) {
+      return res.status(403).json({ error: 'Employees and interns can only mark their own attendance' });
+    }
+    if (date !== todayIso) {
+      return res.status(403).json({ error: 'Only Admin or higher authority can edit past/other dates attendance' });
+    }
   }
   const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
   if (dayOfWeek === 0) {
@@ -1296,7 +1332,6 @@ app.post('/api/attendance/mark', requireAuth, async (req, res) => {
     );
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
   if (date === todayIso && attendanceId) {
     await execute(
       `UPDATE attendance SET status = ?, check_in = ?, date = ?, updated_at = ? WHERE id = ?`,

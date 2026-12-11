@@ -11,6 +11,8 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
   const [scheduledDate, setScheduledDate] = useState(() => getLocalIsoDate());
   const [postType, setPostType] = useState('STATIC');
   const [postingTime, setPostingTime] = useState('11:00 AM');
+  const [liveLink, setLiveLink] = useState('');
+  const [postedLink, setPostedLink] = useState('');
 
   if (!isOpen) return null;
 
@@ -48,9 +50,12 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
       type: postType,
       assignedTo: 'Vaishnavi',
       status: 'SCHEDULED',
-      liveLink: 'https://instagram.com/sync'
+      liveLink: liveLink.trim(),
+      postedLink: postedLink.trim()
     });
 
+    setLiveLink('');
+    setPostedLink('');
     onClose();
   };
 
@@ -171,6 +176,38 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
                 value={postingTime}
                 onChange={e => setPostingTime(e.target.value)}
                 placeholder="e.g. 11:00 AM"
+                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                }`}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1.5 text-[10px]">
+                FINAL LINK (OPTIONAL)
+              </label>
+              <input
+                type="url"
+                value={liveLink}
+                onChange={e => setLiveLink(e.target.value)}
+                placeholder="https://drive.google.com/..."
+                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                }`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1.5 text-[10px]">
+                POSTED LINK (OPTIONAL)
+              </label>
+              <input
+                type="url"
+                value={postedLink}
+                onChange={e => setPostedLink(e.target.value)}
+                placeholder="https://instagram.com/p/..."
                 className={`w-full p-3 rounded-2xl border outline-none font-bold ${
                   isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                 }`}

@@ -128,21 +128,19 @@ export default function PostTrackerSheetView({
     if (!onAddPost || isAddingRow) return;
     setIsAddingRow(true);
     try {
-      const today = getTodayDDMMYYYY();
-      const meta = computeDateMeta(today);
-      const defaultCompany = brandFilter && brandFilter !== 'All' ? brandFilter : 'Brand';
       await onAddPost({
         id: `p-${Date.now()}`,
-        date: meta?.date || today,
-        dayLabel: meta?.dayLabel || `MONDAY, ${today}`,
-        badge: meta?.badge || 'DEC-26',
-        company: defaultCompany,
-        contentId: `SYN${Math.floor(10 + Math.random() * 90)}`,
-        title: `New Post for ${defaultCompany}`,
-        time: '11:00 AM',
-        type: 'REEL',
-        assignedTo: 'Kanan',
-        status: 'SCHEDULED',
+        blank: true,
+        date: '',
+        dayLabel: '',
+        badge: '',
+        company: '',
+        contentId: '',
+        title: '',
+        time: '',
+        type: '',
+        assignedTo: '',
+        status: '',
         liveLink: '',
         postedLink: '',
         clientRemarks: '',
@@ -263,7 +261,7 @@ export default function PostTrackerSheetView({
                   }`}
                 >
                   <Columns className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>+ Add Column</span>
+                  <span>Add Column</span>
                 </button>
               )}
 
@@ -273,7 +271,7 @@ export default function PostTrackerSheetView({
                 className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm disabled:opacity-60"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isAddingRow ? 'Adding...' : '+ Add Row'}</span>
+                <span>{isAddingRow ? 'Adding...' : 'Add Row'}</span>
               </button>
             </>
           )}
@@ -397,13 +395,14 @@ export default function PostTrackerSheetView({
 
                   <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
                     <select
-                      value={TYPE_OPTIONS.includes(String(post.type || '').toUpperCase()) ? String(post.type).toUpperCase() : post.type || 'REEL'}
+                      value={post.type ? (TYPE_OPTIONS.includes(String(post.type).toUpperCase()) ? String(post.type).toUpperCase() : post.type) : ''}
                       disabled={!canManage}
                       onChange={(e) => onUpdatePost(post.id, { type: e.target.value })}
                       className={`w-full px-2 py-1.5 rounded-lg text-[11px] font-bold uppercase outline-none border border-transparent focus:border-indigo-500/60 ${
                         isDark ? 'bg-[#12131b] text-zinc-200' : 'bg-zinc-100 text-zinc-800'
                       }`}
                     >
+                      <option value="">—</option>
                       {!TYPE_OPTIONS.includes(String(post.type || '').toUpperCase()) && post.type && (
                         <option value={post.type}>{post.type}</option>
                       )}
@@ -455,11 +454,14 @@ export default function PostTrackerSheetView({
 
                   <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
                     <select
-                      value={String(post.status || 'SCHEDULED').toUpperCase()}
+                      value={post.status ? String(post.status).toUpperCase() : ''}
                       disabled={!canManage}
                       onChange={(e) => onUpdatePost(post.id, { status: e.target.value })}
-                      className={`w-full px-2 py-1 rounded-full text-[10px] font-bold uppercase border outline-none cursor-pointer ${statusBadgeClass(post.status)}`}
+                      className={`w-full px-2 py-1 rounded-full text-[10px] font-bold uppercase border outline-none cursor-pointer ${
+                        post.status ? statusBadgeClass(post.status) : (isDark ? 'bg-[#12131b] text-zinc-400 border-white/10' : 'bg-zinc-100 text-zinc-500 border-zinc-200')
+                      }`}
                     >
+                      <option value="">—</option>
                       {!STATUS_OPTIONS.includes(String(post.status || '').toUpperCase()) && post.status && (
                         <option value={post.status}>{post.status}</option>
                       )}

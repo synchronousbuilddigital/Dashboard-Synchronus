@@ -37,6 +37,8 @@ export default function AttendanceMonSatView({
   attendanceLogs = [],
   isDark = true,
   searchQuery = '',
+  canManageAttendance = false,
+  currentUserName = '',
   onMarkDailyAttendance
 }) {
   const todayIso = getLocalIsoDate();
@@ -83,10 +85,14 @@ export default function AttendanceMonSatView({
 
   const q = searchQuery.toLowerCase().trim();
   const filteredRoster = useMemo(() => {
-    return attendance.filter(
-      (r) => !q || r.name.toLowerCase().includes(q) || r.department.toLowerCase().includes(q)
-    );
-  }, [attendance, q]);
+    const me = String(currentUserName || '').trim().toLowerCase();
+    return attendance.filter((r) => {
+      if (!canManageAttendance && me && String(r.name || '').trim().toLowerCase() !== me) {
+        return false;
+      }
+      return !q || r.name.toLowerCase().includes(q) || r.department.toLowerCase().includes(q);
+    });
+  }, [attendance, q, canManageAttendance, currentUserName]);
 
   const dailyRoster = useMemo(() => {
     return filteredRoster.map((row) => {
@@ -114,6 +120,7 @@ export default function AttendanceMonSatView({
 
   const cycleStatus = (row, dateIso) => {
     if (!onMarkDailyAttendance) return;
+    if (!canManageAttendance && dateIso !== todayIso) return;
     const cur = getStatusFor(row, dateIso).status;
     const next = cur === 'ABSENT' ? 'PRESENT' : cur === 'PRESENT' ? 'ON LEAVE' : 'ABSENT';
     onMarkDailyAttendance({
@@ -280,41 +287,46 @@ export default function AttendanceMonSatView({
         })}
       </div>
 
-      {/* KPI Cards for Selected Date */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
-          <span className="text-[10px] font-bold text-zinc-400 uppercase block">Total Team</span>
-          <span className="text-3xl font-black">{dailyRoster.length}</span>
+      {/* KPI Cards for Selected Date (Admin / Higher Authority Only) */}
+      {canManageAttendance && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
+            <span className="text-[10px] font-bold text-zinc-400 uppercase block">Total Team</span>
+            <span className="text-3xl font-black">{dailyRoster.length}</span>
+          </div>
+          <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
+            <span className="text-[10px] font-bold text-zinc-400 uppercase block">Present ({selectedDate})</span>
+            <span className="text-3xl font-black text-emerald-500">{presentCount}</span>
+          </div>
+          <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
+            <span className="text-[10px] font-bold text-zinc-400 uppercase block">On Leave</span>
+            <span className="text-3xl font-black text-blue-500">{leaveCount}</span>
+          </div>
+          <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
+            <span className="text-[10px] font-bold text-zinc-400 uppercase block">Absent</span>
+            <span className="text-3xl font-black text-rose-500">{absentCount}</span>
+          </div>
         </div>
-        <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
-          <span className="text-[10px] font-bold text-zinc-400 uppercase block">Present ({selectedDate})</span>
-          <span className="text-3xl font-black text-emerald-500">{presentCount}</span>
-        </div>
-        <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
-          <span className="text-[10px] font-bold text-zinc-400 uppercase block">On Leave</span>
-          <span className="text-3xl font-black text-blue-500">{leaveCount}</span>
-        </div>
-        <div className={`p-5 rounded-3xl border shadow-md ${cardSurface}`}>
-          <span className="text-[10px] font-bold text-zinc-400 uppercase block">Absent</span>
-          <span className="text-3xl font-black text-rose-500">{absentCount}</span>
-        </div>
-      </div>
+      )}
 
       {/* VIEW 1: DAILY ROSTER FOR SELECTED MON–SAT DATE */}
       {viewMode === 'daily' && (
         <div className={`rounded-3xl border shadow-xl overflow-hidden ${cardSurface}`}>
           <div className="px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs font-extrabold">
-              Marking Attendance for <span className="text-indigo-400 font-mono">{selectedDate}</span>
+              {canManageAttendance ? 'Marking Attendance for ' : 'Your Attendance for '}
+              <span className="text-indigo-400 font-mono">{selectedDate}</span>
             </div>
-            <button
-              type="button"
-              onClick={handleMarkAllPresent}
-              className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm"
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-              <span>Mark All Present</span>
-            </button>
+            {canManageAttendance && (
+              <button
+                type="button"
+                onClick={handleMarkAllPresent}
+                className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>Mark All Present</span>
+              </button>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -345,32 +357,36 @@ export default function AttendanceMonSatView({
                       </span>
                     </td>
                     <td className="py-4 px-6 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT' })}
-                          className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
-                          title="Mark Present"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ON LEAVE' })}
-                          className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ON LEAVE' ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-blue-400'}`}
-                          title="Mark On Leave"
-                        >
-                          <Coffee className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ABSENT' })}
-                          className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ABSENT' ? 'bg-rose-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-rose-400'}`}
-                          title="Mark Absent"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {canManageAttendance || selectedDate === todayIso ? (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT' })}
+                            className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
+                            title="Mark Present"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ON LEAVE' })}
+                            className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ON LEAVE' ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-blue-400'}`}
+                            title="Mark On Leave"
+                          >
+                            <Coffee className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ABSENT' })}
+                            className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ABSENT' ? 'bg-rose-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-rose-400'}`}
+                            title="Mark Absent"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-zinc-400 italic">View only</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -418,9 +434,14 @@ export default function AttendanceMonSatView({
                         <td key={ws.iso} className="py-3.5 px-3 text-center">
                           <button
                             type="button"
+                            disabled={!canManageAttendance && ws.iso !== todayIso}
                             onClick={() => cycleStatus(row, ws.iso)}
-                            title={`${row.name} on ${ws.iso}: ${ws.status} (click to change)`}
-                            className={`w-10 py-1.5 rounded-xl text-[10px] font-extrabold transition-all ${
+                            title={
+                              canManageAttendance || ws.iso === todayIso
+                                ? `${row.name} on ${ws.iso}: ${ws.status} (click to change)`
+                                : `${row.name} on ${ws.iso}: ${ws.status} (Admin edit only)`
+                            }
+                            className={`w-10 py-1.5 rounded-xl text-[10px] font-extrabold transition-all disabled:opacity-75 disabled:cursor-default ${
                               ws.status === 'PRESENT'
                                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30'
                                 : ws.status === 'ON LEAVE'

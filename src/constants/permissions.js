@@ -4,7 +4,7 @@ export const PERMISSION_CATALOG = [
   { key: 'view_calendar', label: 'Calendar', group: 'Tabs' },
   { key: 'view_events', label: 'Events', group: 'Tabs' },
   { key: 'view_team', label: 'Team Roster', group: 'Tabs' },
-  { key: 'view_tasks', label: 'Tasks Kanban', group: 'Tabs' },
+  { key: 'view_tasks', label: 'Tasks Board', group: 'Tabs' },
   { key: 'view_posts', label: 'Post Tracker', group: 'Tabs' },
   { key: 'view_ads', label: 'Campaigns / Ads', group: 'Tabs' },
   { key: 'view_timeoff', label: 'Time Off', group: 'Tabs' },
@@ -35,7 +35,6 @@ export const ROLE_PRESETS = {
     'view_tasks',
     'view_posts',
     'view_ads',
-    'view_timeoff',
     'view_production',
     'view_brandsync',
     'view_attendance',
@@ -49,7 +48,6 @@ export const ROLE_PRESETS = {
     'view_calendar',
     'view_events',
     'view_tasks',
-    'view_timeoff',
     'view_attendance'
   ]
 };
@@ -65,7 +63,7 @@ export const DEPARTMENT_PROFILES = {
     label: 'Tech',
     permissions: [
       'view_overview', 'view_calendar', 'view_events', 'view_team',
-      'view_tasks', 'view_brandsync', 'view_timeoff', 'view_attendance',
+      'view_tasks', 'view_brandsync', 'view_attendance',
       'manage_tasks', 'manage_events'
     ],
     overviewViews: ['tasks', 'team'],
@@ -77,7 +75,7 @@ export const DEPARTMENT_PROFILES = {
     label: 'Marketing',
     permissions: [
       'view_overview', 'view_calendar', 'view_events', 'view_team',
-      'view_tasks', 'view_ads', 'view_brandsync', 'view_timeoff', 'view_attendance',
+      'view_tasks', 'view_ads', 'view_brandsync', 'view_attendance',
       'manage_tasks', 'manage_events', 'manage_ads'
     ],
     overviewViews: ['ads', 'tasks', 'team'],
@@ -89,7 +87,7 @@ export const DEPARTMENT_PROFILES = {
     label: 'Social Media',
     permissions: [
       'view_overview', 'view_calendar', 'view_events', 'view_team',
-      'view_tasks', 'view_posts', 'view_brandsync', 'view_timeoff', 'view_attendance',
+      'view_tasks', 'view_posts', 'view_brandsync', 'view_attendance',
       'manage_tasks', 'manage_events', 'manage_posts'
     ],
     overviewViews: ['content', 'tasks', 'team'],

@@ -415,157 +415,181 @@ export default function CalendarEventsView({
             <p className="text-xs text-zinc-400">Click "New Event" to log a meeting, shoot, or company milestone with notes.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredEvents.map((ev) => (
-              <div key={ev.id} className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between space-y-4 ${cardSurface}`}>
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20">
+          <div className="space-y-3">
+            {filteredEvents.map((ev) => {
+              const isOpen = expandedItemId === ev.id;
+              return (
+                <div
+                  key={ev.id}
+                  className={`rounded-2xl border shadow-md overflow-hidden transition-all ${cardSurface}`}
+                >
+                  {/* Compact Event Dropdown Header */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedItemId(isOpen ? null : ev.id)}
+                    className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20 shrink-0">
                         {ev.category}
                       </span>
+                      <span className="font-extrabold text-sm truncate">{ev.title}</span>
                       {ev.status === 'COMPLETED' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
                           DONE ✓
                         </span>
                       )}
                       {ev.status === 'DECLINED' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/25">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/25 shrink-0">
                           DECLINED ✕
                         </span>
                       )}
+                      {ev.eventDate === todayIso && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400 shrink-0">
+                          TODAY
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => onOpenEventModal(ev)}
-                        className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10"
-                        title="Edit Event"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => onDeleteEvent(ev.id)}
-                        className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10"
-                        title="Delete Event"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex items-center gap-2.5 text-[11px] text-zinc-400 font-mono">
+                        <span className="flex items-center gap-1">
+                          <CalendarIcon className="w-3 h-3" />
+                          {ev.eventDate}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {ev.eventTime}
+                        </span>
+                      </div>
+                      {isOpen ? (
+                        <ChevronUp className="w-4 h-4 text-zinc-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-zinc-400" />
+                      )}
                     </div>
-                  </div>
+                  </button>
 
-                  <h3 className="font-extrabold text-base leading-snug">{ev.title}</h3>
-                  <div className="flex items-center gap-3 text-[11px] text-zinc-400 mt-1.5 font-mono">
-                    <span className="flex items-center gap-1">
-                      <CalendarIcon className="w-3 h-3" />
-                      {ev.eventDate}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {ev.eventTime}
-                    </span>
-                  </div>
+                  {/* Expanded Event Dropdown Body */}
+                  {isOpen && (
+                    <div className="px-5 pb-5 pt-3 border-t border-zinc-100 dark:border-white/5 space-y-3.5">
+                      <div className={`p-3.5 rounded-2xl text-xs leading-relaxed ${
+                        darkSurface ? 'bg-black/25 text-zinc-300 border border-white/5' : 'bg-zinc-50 text-zinc-700 border border-zinc-200/60'
+                      }`}>
+                        {ev.note || <span className="italic text-zinc-500">No notes added for this event.</span>}
+                      </div>
 
-                  <div className={`mt-4 p-3.5 rounded-2xl text-xs leading-relaxed ${
-                    darkSurface ? 'bg-black/25 text-zinc-300 border border-white/5' : 'bg-zinc-50 text-zinc-700 border border-zinc-200/60'
-                  }`}>
-                    {ev.note || <span className="italic text-zinc-500">No notes added for this event.</span>}
-                  </div>
+                      {ev.status === 'DECLINED' && ev.declineReason && (
+                        <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-300">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-400 block mb-0.5">
+                            Decline Reason
+                          </span>
+                          {ev.declineReason}
+                        </div>
+                      )}
 
-                  {ev.status === 'DECLINED' && ev.declineReason && (
-                    <div className="mt-3 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-300">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-400 block mb-0.5">
-                        Decline Reason
-                      </span>
-                      {ev.declineReason}
-                    </div>
-                  )}
+                      {decliningEventId === ev.id && (
+                        <div className={`p-3 rounded-2xl border space-y-2 ${
+                          darkSurface ? 'bg-black/35 border-rose-500/30' : 'bg-rose-50/70 border-rose-200'
+                        }`}>
+                          <label className="block text-[10px] font-extrabold uppercase tracking-wider text-rose-400">
+                            Reason why it couldn&apos;t be done *
+                          </label>
+                          <textarea
+                            rows={2}
+                            autoFocus
+                            value={declineReasonDraft}
+                            onChange={(e) => { setDeclineReasonDraft(e.target.value); setDeclineError(''); }}
+                            placeholder="e.g. Client rescheduled, equipment unavailable..."
+                            className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
+                              darkSurface ? 'bg-[#13141c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                            }`}
+                          />
+                          {declineError && <p className="text-[11px] font-bold text-rose-400">{declineError}</p>}
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { setDecliningEventId(null); setDeclineError(''); }}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-bold text-zinc-400 hover:text-white"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => submitDecline(ev.id)}
+                              className="px-3 py-1 rounded-full text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                            >
+                              Confirm Decline
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                  {decliningEventId === ev.id && (
-                    <div className={`mt-3 p-3 rounded-2xl border space-y-2 ${
-                      darkSurface ? 'bg-black/35 border-rose-500/30' : 'bg-rose-50/70 border-rose-200'
-                    }`}>
-                      <label className="block text-[10px] font-extrabold uppercase tracking-wider text-rose-400">
-                        Reason why it couldn&apos;t be done *
-                      </label>
-                      <textarea
-                        rows={2}
-                        autoFocus
-                        value={declineReasonDraft}
-                        onChange={(e) => { setDeclineReasonDraft(e.target.value); setDeclineError(''); }}
-                        placeholder="e.g. Client rescheduled, equipment unavailable..."
-                        className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
-                          darkSurface ? 'bg-[#13141c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
-                        }`}
-                      />
-                      {declineError && <p className="text-[11px] font-bold text-rose-400">{declineError}</p>}
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => { setDecliningEventId(null); setDeclineError(''); }}
-                          className="px-2.5 py-1 rounded-full text-[11px] font-bold text-zinc-400 hover:text-white"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => submitDecline(ev.id)}
-                          className="px-3 py-1 rounded-full text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white"
-                        >
-                          Confirm Decline
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        {onUpdateEventStatus ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { setDecliningEventId(null); onUpdateEventStatus(ev.id, 'COMPLETED'); }}
+                              className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all ${
+                                ev.status === 'COMPLETED'
+                                  ? 'bg-emerald-600 text-white shadow-sm'
+                                  : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/25'
+                              }`}
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>{ev.status === 'COMPLETED' ? 'Done ✓' : 'Accept / Done'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startDecline(ev)}
+                              className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all ${
+                                ev.status === 'DECLINED'
+                                  ? 'bg-rose-600 text-white shadow-sm'
+                                  : 'bg-rose-500/15 text-rose-400 border border-rose-500/25 hover:bg-rose-500/25'
+                              }`}
+                            >
+                              <XCircle className="w-3 h-3" />
+                              <span>{ev.status === 'DECLINED' ? 'Edit Reason' : 'Decline'}</span>
+                            </button>
+                            {ev.status && ev.status !== 'PENDING' && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateEventStatus(ev.id, 'PENDING')}
+                                title="Reset to Pending"
+                                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        ) : <div />}
+
+                        <div className="flex items-center gap-3 text-[11px] text-zinc-400">
+                          <span>Logged by <strong className={darkSurface ? 'text-white' : 'text-zinc-900'}>{ev.createdBy}</strong></span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => onOpenEventModal(ev)}
+                              className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10"
+                              title="Edit Event"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => onDeleteEvent(ev.id)}
+                              className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10"
+                              title="Delete Event"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   )}
                 </div>
-
-                <div className="pt-3 border-t border-zinc-100 dark:border-white/5 space-y-2.5">
-                  {onUpdateEventStatus && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => { setDecliningEventId(null); onUpdateEventStatus(ev.id, 'COMPLETED'); }}
-                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all ${
-                          ev.status === 'COMPLETED'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/25'
-                        }`}
-                      >
-                        <Check className="w-3 h-3" />
-                        <span>{ev.status === 'COMPLETED' ? 'Done ✓' : 'Accept / Done'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startDecline(ev)}
-                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all ${
-                          ev.status === 'DECLINED'
-                            ? 'bg-rose-600 text-white shadow-sm'
-                            : 'bg-rose-500/15 text-rose-400 border border-rose-500/25 hover:bg-rose-500/25'
-                        }`}
-                      >
-                        <XCircle className="w-3 h-3" />
-                        <span>{ev.status === 'DECLINED' ? 'Edit Reason' : 'Decline'}</span>
-                      </button>
-                      {ev.status && ev.status !== 'PENDING' && (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateEventStatus(ev.id, 'PENDING')}
-                          title="Reset to Pending"
-                          className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>Logged by <strong className={darkSurface ? 'text-white' : 'text-zinc-900'}>{ev.createdBy}</strong></span>
-                    {ev.eventDate === todayIso && (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400">TODAY</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
