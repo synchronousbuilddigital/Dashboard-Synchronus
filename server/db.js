@@ -338,15 +338,6 @@ export async function initDatabase() {
     )`
   ];
 
-  for (const stmt of schemaStatements) {
-    if (isPostgres) {
-      await pgPool.query(stmt);
-    } else {
-      sqliteDb.exec(stmt);
-    }
-  }
-
-  // Safe migrations for existing databases (add start_date / end_date to tasks, Google Auth & RBAC to users)
   const migrations = [
     `ALTER TABLE tasks ADD COLUMN start_date TEXT DEFAULT ''`,
     `ALTER TABLE tasks ADD COLUMN end_date TEXT DEFAULT ''`,
@@ -360,23 +351,31 @@ export async function initDatabase() {
     `ALTER TABLE posts ADD COLUMN client_remarks TEXT DEFAULT ''`,
     `ALTER TABLE posts ADD COLUMN extra_cols_json TEXT DEFAULT '{}'`
   ];
-  for (const m of migrations) {
-    try {
-      if (isPostgres) {
-        await pgPool.query(m.replace('ADD COLUMN ', 'ADD COLUMN IF NOT EXISTS '));
-      } else {
+
+  if (isPostgres) {
+    // Batch all DDL + IF NOT EXISTS migrations into a single Postgres round-trip
+    const pgMigrations = migrations.map((m) => m.replace('ADD COLUMN ', 'ADD COLUMN IF NOT EXISTS '));
+    await pgPool.query([...schemaStatements, ...pgMigrations].join(';\n'));
+  } else {
+    for (const stmt of schemaStatements) {
+      sqliteDb.exec(stmt);
+    }
+    for (const m of migrations) {
+      try {
         sqliteDb.exec(m);
+      } catch {
+        // Column already exists
       }
-    } catch {
-      // Column already exists
     }
   }
 
   await seedDatabaseIfEmpty();
-  await backfillUserPermissions();
-  await seedCalendarEventsIfEmpty();
-  await seedAdCampaignsIfEmpty();
-  await seedAdWorkbookIfEmpty();
+  await Promise.all([
+    backfillUserPermissions(),
+    seedCalendarEventsIfEmpty(),
+    seedAdCampaignsIfEmpty(),
+    seedAdWorkbookIfEmpty()
+  ]);
 }
 
 async function backfillUserPermissions() {

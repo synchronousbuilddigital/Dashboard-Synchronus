@@ -83,17 +83,18 @@ export default function App() {
         return data.tasks.find((t) => t.id === prev.id) || prev;
       });
 
-      // Refresh admin user allowlist if current user is ADMIN
-      try {
-        const me = await api.me();
-        setCurrentUser(me.user);
-        if (me.user?.role === 'ADMIN') {
-          const users = await api.getAdminUsers();
-          setAdminUsers(users);
-        }
-      } catch {
-        // ignore if not logged in
-      }
+      // Refresh admin user allowlist if current user is ADMIN (non-blocking if user is already known)
+      api.me()
+        .then(async (me) => {
+          setCurrentUser(me.user);
+          if (me.user?.role === 'ADMIN') {
+            const users = await api.getAdminUsers();
+            setAdminUsers(users);
+          }
+        })
+        .catch(() => {
+          // ignore if not logged in
+        });
     } catch (err) {
       console.error('Failed to load from PostgreSQL backend:', err.message);
       setBackendError(err.message || 'Failed to sync with PostgreSQL database');
@@ -115,56 +116,73 @@ export default function App() {
 
     async function init() {
       try {
-        const health = await fetch('/api/health').then((r) => r.json()).catch(() => null);
-        if (!health?.ok) {
-          setBackendOnline(false);
-          setBackendError('Backend server is unreachable. Start the API server or check database connectivity.');
-          setAuthChecked(true);
-          return;
-        }
-        setBackendOnline(true);
-        setBackendError('');
-        const cfg = await api.getAuthConfig().catch(() => ({ googleClientId: '', allowDemoSwitch: false }));
-        setGoogleClientId(cfg.googleClientId || '');
-
         let token = getToken();
+        const cfgPromise = api.getAuthConfig().catch(() => null);
+
         if (token) {
-          try {
-            const me = await api.me();
-            setCurrentUser(me.user);
-            setNeedsLogin(false);
-            await loadFromBackend();
-            eventSource = connectSse(token);
+          // Run auth config, session check, and dashboard bootstrap in parallel
+          const [cfg, meResult] = await Promise.all([
+            cfgPromise,
+            api.me().then((res) => ({ ok: true, res })).catch((err) => ({ ok: false, err }))
+          ]);
+
+          if (!cfg) {
+            setBackendOnline(false);
+            setBackendError('Backend server is unreachable. Start the API server or check database connectivity.');
             setAuthChecked(true);
             return;
-          } catch (err) {
-            if (err?.status === 401 || err?.status === 403) {
-              token = null;
-              setToken(null);
-            } else {
-              // Keep token on transient network/503 errors so user isn't logged out on refresh
-              setBackendError(err?.message || 'Temporary connection error');
+          }
+
+          setBackendOnline(true);
+          setBackendError('');
+          setGoogleClientId(cfg.googleClientId || '');
+
+          if (meResult.ok) {
+            setCurrentUser(meResult.res.user);
+            setNeedsLogin(false);
+            setAuthChecked(true);
+            loadFromBackend();
+            eventSource = connectSse(token);
+            return;
+          }
+
+          const err = meResult.err;
+          if (err?.status === 401 || err?.status === 403) {
+            token = null;
+            setToken(null);
+          } else {
+            setBackendError(err?.message || 'Temporary connection error');
+            setAuthChecked(true);
+            return;
+          }
+        } else {
+          const cfg = await cfgPromise;
+          if (!cfg) {
+            setBackendOnline(false);
+            setBackendError('Backend server is unreachable. Start the API server or check database connectivity.');
+            setAuthChecked(true);
+            return;
+          }
+          setBackendOnline(true);
+          setBackendError('');
+          setGoogleClientId(cfg.googleClientId || '');
+
+          if (cfg.allowDemoSwitch) {
+            try {
+              const auth = await api.quickSwitch('admin-1');
+              setToken(auth.token);
+              setCurrentUser(auth.user);
+              setNeedsLogin(false);
               setAuthChecked(true);
+              loadFromBackend();
+              eventSource = connectSse(auth.token);
               return;
+            } catch {
+              // fall through to login modal
             }
           }
         }
 
-        // Try dev quick-switch only if enabled; otherwise show LoginModal
-        if (cfg.allowDemoSwitch) {
-          try {
-            const auth = await api.quickSwitch('admin-1');
-            setToken(auth.token);
-            setCurrentUser(auth.user);
-            setNeedsLogin(false);
-            await loadFromBackend();
-            eventSource = connectSse(auth.token);
-            setAuthChecked(true);
-            return;
-          } catch {
-            // fall through to login modal
-          }
-        }
         setNeedsLogin(true);
         setAuthChecked(true);
       } catch (err) {
