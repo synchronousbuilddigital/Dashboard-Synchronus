@@ -249,197 +249,202 @@ export default function CampaignVisualCharts({
         </div>
       </div>
 
-      {/* Chart 3: Daily Spend & Clicks Trend (from Daily Trackers Sheet) */}
-      {sortedDaily.length > 0 && (
-        <div className={`p-5 rounded-3xl border shadow-xl ${cardSurface}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-sky-400" />
-              <h3 className="text-sm font-extrabold tracking-tight">
-                Daily Spend &amp; Clicks Timeline ({sortedDaily.length} logged days)
-              </h3>
-            </div>
-            <div className="flex items-center gap-4 text-[11px] font-bold">
-              <span className="flex items-center gap-1.5 text-indigo-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" /> Spend (₹)
-              </span>
-              <span className="flex items-center gap-1.5 text-emerald-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Clicks
-              </span>
-            </div>
-          </div>
+      {/* Unified Split-Card: Daily Spend & Clicks + Secondary Visual (App Acquisition / Funnel) */}
+      {(sortedDaily.length > 0 || (showFunnel && funnelRows.length > 0) || (showAcquisition && sortedAcq.length > 0)) && (() => {
+        const hasDaily = sortedDaily.length > 0;
+        const hasFunnel = showFunnel && funnelRows.length > 0;
+        const hasAcq = showAcquisition && sortedAcq.length > 0;
+        const hasTwoHalves = hasDaily && (hasFunnel || hasAcq);
 
-          <div className="relative w-full overflow-x-auto">
-            <svg viewBox="0 0 640 185" className="w-full min-w-[480px] h-48 overflow-visible">
-              {/* Grid lines */}
-              {[0.25, 0.5, 0.75, 1].map((g) => (
-                <line
-                  key={g}
-                  x1="20"
-                  x2="620"
-                  y1={165 - g * 140}
-                  y2={165 - g * 140}
-                  stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}
-                  strokeDasharray="4 4"
-                />
-              ))}
-
-              {/* Spend line */}
-              <polyline
-                fill="none"
-                stroke="#6366f1"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={buildPolyline(sortedDaily, (d) => Number(d.spend || 0), maxDailySpend, 640, 185, 20, 20)}
-              />
-
-              {/* Clicks line */}
-              <polyline
-                fill="none"
-                stroke="#34d399"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={buildPolyline(sortedDaily, (d) => Number(d.clicks || 0), maxDailyClicks, 640, 185, 20, 20)}
-              />
-
-              {/* Interactive points */}
-              {sortedDaily.map((d, idx) => {
-                const x =
-                  sortedDaily.length === 1
-                    ? 320
-                    : 20 + (idx / (sortedDaily.length - 1)) * 600;
-                const ySpend = 185 - 20 - (Number(d.spend || 0) / maxDailySpend) * 145;
-                const yClicks = 185 - 20 - (Number(d.clicks || 0) / maxDailyClicks) * 145;
-                const active = hoveredDayIdx === idx;
-                return (
-                  <g
-                    key={d.id}
-                    onMouseEnter={() => setHoveredDayIdx(idx)}
-                    onMouseLeave={() => setHoveredDayIdx(null)}
-                    className="cursor-pointer"
-                  >
-                    <rect x={x - 10} y="10" width="20" height="165" fill="transparent" />
-                    <circle cx={x} cy={ySpend} r={active ? 6 : 3.5} fill="#6366f1" />
-                    <circle cx={x} cy={yClicks} r={active ? 5.5 : 3} fill="#34d399" />
-                  </g>
-                );
-              })}
-            </svg>
-
-            {hoveredDayIdx !== null && sortedDaily[hoveredDayIdx] && (
-              <div className={`mt-2 px-4 py-2 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-3 ${subSurface}`}>
-                <span className="font-bold">
-                  {sortedDaily[hoveredDayIdx].date} ({sortedDaily[hoveredDayIdx].day}) — {sortedDaily[hoveredDayIdx].campaignName}
-                </span>
-                <div className="flex flex-wrap gap-4 font-mono">
-                  <span className="text-indigo-400 font-bold">Spend: {fmtCurrency(sortedDaily[hoveredDayIdx].spend)}</span>
-                  <span className="text-emerald-400 font-bold">Clicks: {fmtNum(sortedDaily[hoveredDayIdx].clicks)}</span>
-                  <span>CTR: {sortedDaily[hoveredDayIdx].ctr}%</span>
-                  <span>Conv: {fmtNum(sortedDaily[hoveredDayIdx].conversions)}</span>
-                  <span>Downloads: {fmtNum(sortedDaily[hoveredDayIdx].downloads)}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Chart 4: SEEMEE Conversion Funnel Visualization */}
-      {showFunnel && funnelRows.length > 0 && (
-        <div className={`p-5 rounded-3xl border shadow-xl ${cardSurface}`}>
-          <div className="flex items-center gap-2 mb-4">
-            <Filter className="w-4 h-4 text-purple-400" />
-            <h3 className="text-sm font-extrabold tracking-tight">SEEMEE Purchase Funnel Visualization</h3>
-          </div>
-          <div className="space-y-3">
-            {funnelRows.map((f, idx) => {
-              const maxCount = Math.max(1, Number(funnelRows[0]?.eventCount || 1));
-              const pct = Math.max(4, Math.round((Number(f.eventCount || 0) / maxCount) * 100));
-              const colors = [
-                'from-indigo-500 to-blue-500',
-                'from-purple-500 to-indigo-500',
-                'from-amber-500 to-orange-500',
-                'from-pink-500 to-rose-500',
-                'from-emerald-500 to-teal-400'
-              ];
-              return (
-                <div key={f.id} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
+        return (
+          <div className={`rounded-3xl border shadow-xl overflow-hidden ${cardSurface}`}>
+            <div className={`grid grid-cols-1 ${hasTwoHalves ? 'lg:grid-cols-2 lg:divide-x divide-zinc-200/60 dark:divide-white/10' : ''}`}>
+              {/* Left Half: Daily Spend & Clicks Trend */}
+              {hasDaily && (
+                <div className="p-5 flex flex-col justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold">{f.stage}</span>
-                      <span className="font-mono text-[10px] text-zinc-400">({f.eventName})</span>
+                      <TrendingUp className="w-4 h-4 text-sky-400" />
+                      <h3 className="text-sm font-extrabold tracking-tight">
+                        Daily Spend &amp; Clicks ({sortedDaily.length}d)
+                      </h3>
                     </div>
-                    <div className="flex items-center gap-3 font-mono">
-                      <span className="text-[11px] text-zinc-400">
-                        Step: {(Number(f.stepRate || 0) * 100).toFixed(1)}%
+                    <div className="flex items-center gap-3 text-[11px] font-bold">
+                      <span className="flex items-center gap-1.5 text-indigo-400">
+                        <span className="w-2 h-2 rounded-full bg-indigo-500" /> Spend (₹)
                       </span>
-                      <span className="text-[11px] text-purple-400 font-bold">
-                        vs Views: {(Number(f.convRateViews || 0) * 100).toFixed(2)}%
+                      <span className="flex items-center gap-1.5 text-emerald-400">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400" /> Clicks
                       </span>
-                      <span className="font-black text-sm">{fmtNum(f.eventCount)}</span>
                     </div>
                   </div>
-                  <div className={`w-full h-3 rounded-full overflow-hidden ${isDark ? 'bg-white/5' : 'bg-zinc-200'}`}>
-                    <div
-                      className={`h-full rounded-full bg-gradient-to-r ${colors[idx % colors.length]}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
-      {/* Chart 5: Bworth App Acquisition & Rollouts Timeline */}
-      {showAcquisition && sortedAcq.length > 0 && (
-        <div className={`p-5 rounded-3xl border shadow-xl ${cardSurface}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-extrabold tracking-tight">Bworth App Acquisition &amp; Daily Logins</h3>
-            </div>
-            <div className="flex items-center gap-4 text-[11px] font-bold">
-              <span className="flex items-center gap-1.5 text-emerald-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Device Installs
-              </span>
-              <span className="flex items-center gap-1.5 text-amber-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Logins
-              </span>
-            </div>
-          </div>
-          <div className="flex items-end gap-2 overflow-x-auto pt-4 pb-1">
-            {sortedAcq.map((a) => {
-              const instH = Math.max(4, Math.round((Number(a.allDevices || 0) / maxAcq) * 100));
-              const logH = Math.max(2, Math.round((Number(a.loginCount || 0) / maxAcq) * 100));
-              return (
-                <div
-                  key={a.id}
-                  title={`${a.date}: ${a.allDevices} installs, ${a.loginCount} logins${a.notes ? ' • ' + a.notes : ''}`}
-                  className="min-w-[40px] flex-1 flex flex-col items-center justify-end group"
-                >
-                  <div className="w-full flex items-end justify-center gap-1 h-32">
-                    <div
-                      className="w-2.5 rounded-t-md bg-emerald-500/85 group-hover:bg-emerald-400 transition-all"
-                      style={{ height: `${instH}%` }}
-                    />
-                    <div
-                      className="w-2 rounded-t-md bg-amber-400/85 group-hover:bg-amber-300 transition-all"
-                      style={{ height: `${logH}%` }}
-                    />
+                  <div className="relative w-full">
+                    <svg viewBox="0 0 640 165" className="w-full h-40 overflow-visible">
+                      {/* Grid lines */}
+                      {[0.25, 0.5, 0.75, 1].map((g) => (
+                        <line
+                          key={g}
+                          x1="16"
+                          x2="624"
+                          y1={148 - g * 124}
+                          y2={148 - g * 124}
+                          stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}
+                          strokeDasharray="4 4"
+                        />
+                      ))}
+
+                      {/* Spend line */}
+                      <polyline
+                        fill="none"
+                        stroke="#6366f1"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={buildPolyline(sortedDaily, (d) => Number(d.spend || 0), maxDailySpend, 640, 165, 16, 18)}
+                      />
+
+                      {/* Clicks line */}
+                      <polyline
+                        fill="none"
+                        stroke="#34d399"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={buildPolyline(sortedDaily, (d) => Number(d.clicks || 0), maxDailyClicks, 640, 165, 16, 18)}
+                      />
+
+                      {/* Interactive points */}
+                      {sortedDaily.map((d, idx) => {
+                        const x =
+                          sortedDaily.length === 1
+                            ? 320
+                            : 16 + (idx / (sortedDaily.length - 1)) * 608;
+                        const ySpend = 165 - 18 - (Number(d.spend || 0) / maxDailySpend) * 129;
+                        const yClicks = 165 - 18 - (Number(d.clicks || 0) / maxDailyClicks) * 129;
+                        const active = hoveredDayIdx === idx;
+                        return (
+                          <g
+                            key={d.id}
+                            onMouseEnter={() => setHoveredDayIdx(idx)}
+                            onMouseLeave={() => setHoveredDayIdx(null)}
+                            className="cursor-pointer"
+                          >
+                            <rect x={x - 10} y="8" width="20" height="150" fill="transparent" />
+                            <circle cx={x} cy={ySpend} r={active ? 6 : 3} fill="#6366f1" />
+                            <circle cx={x} cy={yClicks} r={active ? 5.5 : 2.5} fill="#34d399" />
+                          </g>
+                        );
+                      })}
+                    </svg>
+
+                    {hoveredDayIdx !== null && sortedDaily[hoveredDayIdx] && (
+                      <div className={`mt-2 px-3 py-1.5 rounded-2xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${subSurface}`}>
+                        <span className="font-bold">
+                          {sortedDaily[hoveredDayIdx].date} ({sortedDaily[hoveredDayIdx].day})
+                        </span>
+                        <div className="flex flex-wrap gap-3 font-mono">
+                          <span className="text-indigo-400 font-bold">Spend: {fmtCurrency(sortedDaily[hoveredDayIdx].spend)}</span>
+                          <span className="text-emerald-400 font-bold">Clicks: {fmtNum(sortedDaily[hoveredDayIdx].clicks)}</span>
+                          <span>CTR: {sortedDaily[hoveredDayIdx].ctr}%</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <span className="text-[9px] font-mono text-zinc-400 mt-1.5 rotate-0 truncate w-full text-center">
-                    {a.date.slice(5)}
-                  </span>
                 </div>
-              );
-            })}
+              )}
+
+              {/* Right Half: SEEMEE Funnel or Bworth App Acquisition */}
+              {hasFunnel && (
+                <div className="p-5 flex flex-col justify-between">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Filter className="w-4 h-4 text-purple-400" />
+                    <h3 className="text-sm font-extrabold tracking-tight">SEEMEE Purchase Funnel</h3>
+                  </div>
+                  <div className="space-y-2.5">
+                    {funnelRows.map((f, idx) => {
+                      const maxCount = Math.max(1, Number(funnelRows[0]?.eventCount || 1));
+                      const pct = Math.max(4, Math.round((Number(f.eventCount || 0) / maxCount) * 100));
+                      const colors = [
+                        'from-indigo-500 to-blue-500',
+                        'from-purple-500 to-indigo-500',
+                        'from-amber-500 to-orange-500',
+                        'from-pink-500 to-rose-500',
+                        'from-emerald-500 to-teal-400'
+                      ];
+                      return (
+                        <div key={f.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold truncate">{f.stage}</span>
+                            <div className="flex items-center gap-2.5 font-mono shrink-0">
+                              <span className="text-purple-400 font-bold">
+                                {(Number(f.convRateViews || 0) * 100).toFixed(2)}%
+                              </span>
+                              <span className="font-black text-xs">{fmtNum(f.eventCount)}</span>
+                            </div>
+                          </div>
+                          <div className={`w-full h-2.5 rounded-full overflow-hidden ${isDark ? 'bg-white/5' : 'bg-zinc-200'}`}>
+                            <div
+                              className={`h-full rounded-full bg-gradient-to-r ${colors[idx % colors.length]}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {hasAcq && (
+                <div className="p-5 flex flex-col justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                      <Smartphone className="w-4 h-4 text-emerald-400" />
+                      <h3 className="text-sm font-extrabold tracking-tight">Bworth App Acquisition &amp; Logins</h3>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-bold">
+                      <span className="flex items-center gap-1.5 text-emerald-400">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Installs
+                      </span>
+                      <span className="flex items-center gap-1.5 text-amber-400">
+                        <span className="w-2 h-2 rounded-full bg-amber-400" /> Logins
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-end gap-1.5 overflow-x-auto pt-2 pb-1">
+                    {sortedAcq.map((a) => {
+                      const instH = Math.max(4, Math.round((Number(a.allDevices || 0) / maxAcq) * 100));
+                      const logH = Math.max(2, Math.round((Number(a.loginCount || 0) / maxAcq) * 100));
+                      return (
+                        <div
+                          key={a.id}
+                          title={`${a.date}: ${a.allDevices} installs, ${a.loginCount} logins${a.notes ? ' • ' + a.notes : ''}`}
+                          className="min-w-[26px] flex-1 flex flex-col items-center justify-end group"
+                        >
+                          <div className="w-full flex items-end justify-center gap-0.5 h-32">
+                            <div
+                              className="w-2 rounded-t-md bg-emerald-500/85 group-hover:bg-emerald-400 transition-all"
+                              style={{ height: `${instH}%` }}
+                            />
+                            <div
+                              className="w-1.5 rounded-t-md bg-amber-400/85 group-hover:bg-amber-300 transition-all"
+                              style={{ height: `${logH}%` }}
+                            />
+                          </div>
+                          <span className="text-[9px] font-mono text-zinc-400 mt-1.5 truncate w-full text-center">
+                            {a.date.slice(5)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
