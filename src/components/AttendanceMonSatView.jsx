@@ -35,6 +35,7 @@ function addDaysIso(dateIso, days) {
 export default function AttendanceMonSatView({
   attendance = [],
   attendanceLogs = [],
+  timeOffList = [],
   isDark = true,
   searchQuery = '',
   canManageAttendance = false,
@@ -76,9 +77,22 @@ export default function AttendanceMonSatView({
     return map;
   }, [attendanceLogs]);
 
+  const isOnApprovedLeave = (memberName, dateIso) => {
+    const target = String(memberName || '').trim().toLowerCase();
+    if (!target || !dateIso) return false;
+    return timeOffList.some(
+      (t) =>
+        String(t.status || '').toUpperCase() === 'APPROVED' &&
+        String(t.user || '').trim().toLowerCase() === target &&
+        t.from <= dateIso &&
+        dateIso <= t.to
+    );
+  };
+
   const getStatusFor = (row, dateIso) => {
     const logged = logLookup.get(`${String(row.name).toLowerCase()}__${dateIso}`);
     if (logged) return { status: logged.status, checkIn: logged.checkIn || '-' };
+    if (isOnApprovedLeave(row.name, dateIso)) return { status: 'ON LEAVE', checkIn: '-' };
     if (dateIso === todayIso) return { status: row.status, checkIn: row.checkIn || '-' };
     return { status: 'ABSENT', checkIn: '-' };
   };
@@ -120,7 +134,7 @@ export default function AttendanceMonSatView({
 
   const cycleStatus = (row, dateIso) => {
     if (!onMarkDailyAttendance) return;
-    if (!canManageAttendance && dateIso !== todayIso) return;
+    if (!canManageAttendance && (dateIso !== todayIso || isOnApprovedLeave(row.name, dateIso) || getStatusFor(row, dateIso).status === 'ON LEAVE')) return;
     const cur = getStatusFor(row, dateIso).status;
     const next = cur === 'ABSENT' ? 'PRESENT' : cur === 'PRESENT' ? 'ON LEAVE' : 'ABSENT';
     onMarkDailyAttendance({
@@ -357,36 +371,47 @@ export default function AttendanceMonSatView({
                       </span>
                     </td>
                     <td className="py-4 px-6 text-right">
-                      {canManageAttendance || selectedDate === todayIso ? (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT' })}
-                            className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
-                            title="Mark Present"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ON LEAVE' })}
-                            className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ON LEAVE' ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-blue-400'}`}
-                            title="Mark On Leave"
-                          >
-                            <Coffee className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ABSENT' })}
-                            className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ABSENT' ? 'bg-rose-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-rose-400'}`}
-                            title="Mark Absent"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-zinc-400 italic">View only</span>
-                      )}
+                      {(() => {
+                        const leaveLocked = !canManageAttendance && (isOnApprovedLeave(row.name, selectedDate) || row.dayStatus === 'ON LEAVE');
+                        if (leaveLocked) {
+                          return (
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/25">
+                              On Leave (Locked)
+                            </span>
+                          );
+                        }
+                        if (canManageAttendance || selectedDate === todayIso) {
+                          return (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT' })}
+                                className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
+                                title="Mark Present"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ON LEAVE' })}
+                                className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ON LEAVE' ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-blue-400'}`}
+                                title="Mark On Leave"
+                              >
+                                <Coffee className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ABSENT' })}
+                                className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'ABSENT' ? 'bg-rose-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-rose-400'}`}
+                                title="Mark Absent"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        }
+                        return <span className="text-[11px] text-zinc-400 italic">View only</span>;
+                      })()}
                     </td>
                   </tr>
                 ))}
@@ -434,10 +459,12 @@ export default function AttendanceMonSatView({
                         <td key={ws.iso} className="py-3.5 px-3 text-center">
                           <button
                             type="button"
-                            disabled={!canManageAttendance && ws.iso !== todayIso}
+                            disabled={!canManageAttendance && (ws.iso !== todayIso || isOnApprovedLeave(row.name, ws.iso) || ws.status === 'ON LEAVE')}
                             onClick={() => cycleStatus(row, ws.iso)}
                             title={
-                              canManageAttendance || ws.iso === todayIso
+                              !canManageAttendance && (isOnApprovedLeave(row.name, ws.iso) || ws.status === 'ON LEAVE')
+                                ? `${row.name} on ${ws.iso}: On Leave (Locked)`
+                                : canManageAttendance || ws.iso === todayIso
                                 ? `${row.name} on ${ws.iso}: ${ws.status} (click to change)`
                                 : `${row.name} on ${ws.iso}: ${ws.status} (Admin edit only)`
                             }

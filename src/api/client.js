@@ -57,6 +57,12 @@ export const api = {
   addTaskChat: (id, payload) => request(`/api/tasks/${id}/chats`, { method: 'POST', body: JSON.stringify(payload) }),
 
   // Posts
+  getPostsPage: ({ page = 1, limit = 15, company = 'ALL', search = '' } = {}) => {
+    const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (company && company !== 'ALL') qs.set('company', company);
+    if (search) qs.set('search', search);
+    return request(`/api/posts?${qs.toString()}`);
+  },
   addPost: (payload) => request('/api/posts', { method: 'POST', body: JSON.stringify(payload) }),
   updatePost: (id, payload) => request(`/api/posts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deletePost: (id) => request(`/api/posts/${id}`, { method: 'DELETE' }),
@@ -64,6 +70,8 @@ export const api = {
   deletePostSheetColumn: (id) => request(`/api/post-sheet/columns/${id}`, { method: 'DELETE' }),
 
   // Time Off
+  getTimeOffPage: ({ page = 1, limit = 15 } = {}) =>
+    request(`/api/timeoff?page=${page}&limit=${limit}`),
   addLeaveRequest: (payload) => request('/api/timeoff', { method: 'POST', body: JSON.stringify(payload) }),
   updateTimeOffStatus: (id, status) => request(`/api/timeoff/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 
@@ -101,7 +109,16 @@ export const api = {
   updateAcquisitionRow: (id, payload) => request(`/api/app-acquisition/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteAcquisitionRow: (id) => request(`/api/app-acquisition/${id}`, { method: 'DELETE' }),
 
+  // Salaries / Payroll (Admin only)
+  getSalaries: (month) => request(`/api/salaries${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+  upsertSalary: (payload) => request('/api/salaries/upsert', { method: 'PUT', body: JSON.stringify(payload) }),
+
   // Audit & Analytics
   getAuditLogs: (limit = 50) => request(`/api/audit-logs?limit=${limit}`),
+  getAuditLogsPage: ({ page = 1, limit = 20, entityType = 'ALL' } = {}) => {
+    const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (entityType && entityType !== 'ALL') qs.set('entityType', entityType);
+    return request(`/api/audit-logs?${qs.toString()}`);
+  },
   getAnalytics: () => request('/api/analytics/overview')
 };

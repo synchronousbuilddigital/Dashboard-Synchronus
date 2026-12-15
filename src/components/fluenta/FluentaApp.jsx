@@ -39,7 +39,8 @@ import {
   Table2,
   LayoutGrid,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Wallet
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import CalendarEventsView from '../CalendarEventsView';
@@ -50,6 +51,9 @@ import GlassSidebar from './GlassSidebar';
 import BrandSyncView from '../BrandSyncView';
 import AttendanceMonSatView from '../AttendanceMonSatView';
 import PostTrackerSheetView from '../PostTrackerSheetView';
+import PaginationBar from '../PaginationBar';
+import SalaryManagementView from '../SalaryManagementView';
+import { api } from '../../api/client';
 
 export default function FluentaApp({ 
   tasks, 
@@ -113,6 +117,8 @@ export default function FluentaApp({
   onAddAcquisitionRow,
   onUpdateAcquisitionRow,
   onDeleteAcquisitionRow,
+  salaries = [],
+  onUpsertSalary,
   onRefreshData,
   onLogout,
   onOpenLogin
@@ -127,6 +133,9 @@ export default function FluentaApp({
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [chartMode, setChartMode] = useState('week');
   const [auditFilter, setAuditFilter] = useState('ALL');
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditLimit, setAuditLimit] = useState(20);
+  const [auditPaged, setAuditPaged] = useState({ items: [], total: 0, totalPages: 1, loading: false });
   const [activeDeliverable, setActiveDeliverable] = useState('Intelexa Ai Video Campaign');
   const [searchQuery, setSearchQuery] = useState('');
   const [taskColumnFilter, setTaskColumnFilter] = useState('ALL');
@@ -155,6 +164,43 @@ export default function FluentaApp({
   React.useEffect(() => {
     setClientUnits(clients);
   }, [clients]);
+
+  React.useEffect(() => {
+    if (activeTab !== 'Audit Log') return;
+    let cancelled = false;
+    setAuditPaged((prev) => ({ ...prev, loading: true }));
+    api.getAuditLogsPage({ page: auditPage, limit: auditLimit, entityType: auditFilter })
+      .then((res) => {
+        if (cancelled) return;
+        if (res && Array.isArray(res.items)) {
+          setAuditPaged({
+            items: res.items,
+            total: res.total,
+            totalPages: res.totalPages,
+            loading: false
+          });
+        } else if (Array.isArray(res)) {
+          const filtered = res.filter((l) => auditFilter === 'ALL' || l.entity_type === auditFilter);
+          setAuditPaged({
+            items: filtered.slice((auditPage - 1) * auditLimit, auditPage * auditLimit),
+            total: filtered.length,
+            totalPages: Math.max(1, Math.ceil(filtered.length / auditLimit)),
+            loading: false
+          });
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const filtered = auditLogs.filter((l) => auditFilter === 'ALL' || l.entity_type === auditFilter);
+        setAuditPaged({
+          items: filtered.slice((auditPage - 1) * auditLimit, auditPage * auditLimit),
+          total: filtered.length,
+          totalPages: Math.max(1, Math.ceil(filtered.length / auditLimit)),
+          loading: false
+        });
+      });
+    return () => { cancelled = true; };
+  }, [activeTab, auditPage, auditLimit, auditFilter, auditLogs]);
 
   const handleIncreaseClientProgress = (id) => {
     if (onIncreaseClientProgress) {
@@ -208,6 +254,7 @@ export default function FluentaApp({
     { id: 'Time Off', icon: Clock, perm: 'approve_timeoff' },
     { id: 'Brands', icon: Briefcase, perm: 'view_brandsync' },
     { id: 'Attendance', icon: UserCheck, perm: 'view_attendance' },
+    { id: 'Salary', icon: Wallet, adminOnly: true },
     { id: 'Audit Log', icon: Activity, perm: 'view_audit' },
     { id: 'Access Control', icon: Shield, adminOnly: true }
   ];
@@ -433,14 +480,21 @@ export default function FluentaApp({
       {/* RIGHT MAIN WORKSPACE COLUMN */}
       <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-4">
         {/* Compact Top Status & Action Bar */}
-        <header className="flex items-center justify-between gap-4">
-          <div className={`px-3.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-2 ${
-            isDark ? 'bg-white/[0.04] border-white/10 text-zinc-300' : 'bg-white border-black/5 text-zinc-700 shadow-sm'
-          }`}>
-            <span className={`w-2 h-2 rounded-full ${backendOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-            <span className="text-zinc-400">Workspace</span>
-            <span className="opacity-40">/</span>
-            <span className={isDark ? 'text-white' : 'text-zinc-950'}>{activeTab}</span>
+        <header className={`px-4 py-2.5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-4 transition-all ${
+          isDark
+            ? 'bg-white/[0.03] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_8px_24px_-8px_rgba(0,0,0,0.45)]'
+            : 'bg-white/80 border-black/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.08)]'
+        }`}>
+          <div className="flex items-center gap-2.5 text-xs font-bold">
+            <span className="relative flex h-2.5 w-2.5">
+              {backendOnline && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              )}
+              <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${backendOnline ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            </span>
+            <span className="text-zinc-400 font-semibold">Workspace</span>
+            <span className="opacity-30">/</span>
+            <span className={`font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-zinc-950'}`}>{activeTab}</span>
           </div>
 
           {/* Right Controls Pill (Theme Templates + Search + Bell + Profile) */}
@@ -721,8 +775,8 @@ export default function FluentaApp({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Left Column: Live Deliverables Focus (4 cols) */}
-              <div className={`lg:col-span-4 p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${
-                isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+              <div className={`lg:col-span-4 p-6 rounded-3xl border flex flex-col justify-between transition-all ${
+                isDark ? 'saas-card-dark border-white/[0.08]' : 'saas-card-light border-black/[0.06]'
               }`}>
                 <div>
                   <div className="flex items-center justify-between mb-4">
@@ -1075,20 +1129,22 @@ export default function FluentaApp({
           <div className="space-y-6 animate-in fade-in-50 duration-300">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="text-3xl font-extrabold tracking-tight">Tasks Board</h1>
-                <p className="text-xs text-zinc-400 mt-1">Pending, Working, and Completed task flows</p>
+                <h1 className="text-3xl font-extrabold tracking-[-0.025em]">Tasks Board</h1>
+                <p className="text-xs text-zinc-400 mt-1">Pending, Working, and Completed task flows • Drag cards to update status</p>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className={`flex items-center p-1 rounded-full border ${
-                  isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-zinc-200'
+              <div className="flex flex-wrap items-center gap-3">
+                <div className={`flex items-center p-1 rounded-full border backdrop-blur-md ${
+                  isDark ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-zinc-200 shadow-sm'
                 }`}>
                   {['ALL', 'PENDING', 'WORKING', 'COMPLETED'].map(c => (
                     <button
                       key={c}
                       onClick={() => setTaskColumnFilter(c)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                        taskColumnFilter === c ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-zinc-900 text-white font-bold') : 'text-zinc-400'
+                      className={`px-3.5 py-1.5 rounded-full text-[11px] tracking-wide transition-all ${
+                        taskColumnFilter === c
+                          ? (isDark ? 'bg-white text-zinc-950 font-extrabold shadow-sm' : 'bg-zinc-900 text-white font-extrabold shadow-sm')
+                          : 'text-zinc-400 font-semibold hover:text-zinc-200'
                       }`}
                     >
                       {c}
@@ -1098,7 +1154,7 @@ export default function FluentaApp({
 
                 <button
                   onClick={() => onOpenTaskModal()}
-                  className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 text-white shadow-md flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-lg shadow-indigo-600/25 flex items-center gap-1.5 transition-all active:scale-95"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create Task</span>
@@ -1112,6 +1168,12 @@ export default function FluentaApp({
                 .map((col) => {
                   const colTasks = filteredTasks.filter(t => t.column === col);
                   const isDropTarget = dragOverCol === col;
+                  const colTheme = col === 'PENDING'
+                    ? { dot: 'bg-amber-400', topBar: 'from-amber-400/70 via-amber-500/30 to-transparent', badge: 'bg-amber-500/15 text-amber-400 border-amber-500/25', accent: 'bg-amber-400/80' }
+                    : col === 'WORKING'
+                    ? { dot: 'bg-indigo-400', topBar: 'from-indigo-400/80 via-violet-500/30 to-transparent', badge: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/25', accent: 'bg-indigo-400/80' }
+                    : { dot: 'bg-emerald-400', topBar: 'from-emerald-400/80 via-teal-500/30 to-transparent', badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25', accent: 'bg-emerald-400/80' };
+
                   return (
                     <div 
                       key={col} 
@@ -1135,37 +1197,51 @@ export default function FluentaApp({
                         setDraggedTaskId(null);
                         setDragOverCol(null);
                       }}
-                      className={`p-5 rounded-3xl border shadow-xl space-y-4 min-h-[500px] transition-all ${
+                      className={`relative p-5 rounded-3xl border space-y-4 min-h-[500px] overflow-hidden transition-all ${
                         isDropTarget
                           ? isDark
                             ? 'bg-indigo-500/[0.08] border-indigo-400/50 ring-2 ring-indigo-500/40'
                             : 'bg-indigo-50/70 border-indigo-400/60 ring-2 ring-indigo-500/30'
                           : isDark
-                          ? 'bg-[#181924] border-white/5'
-                          : 'bg-white border-black/5'
+                          ? 'saas-card-dark border-white/[0.07]'
+                          : 'saas-card-light border-black/[0.06]'
                       }`}
                     >
-                      <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-white/5">
-                        <span className="text-xs font-bold tracking-wider text-zinc-400 uppercase">{col}</span>
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800">
+                      <div className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${colTheme.topBar}`} />
+
+                      <div className="flex items-center justify-between pb-3 border-b border-zinc-200/60 dark:border-white/[0.06]">
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${colTheme.dot}`} />
+                          <span className="text-[11px] font-extrabold tracking-widest text-zinc-500 dark:text-zinc-300 uppercase">{col}</span>
+                        </div>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${colTheme.badge}`}>
                           {colTasks.length}
                         </span>
                       </div>
 
                       <div className="space-y-3 min-h-[420px]">
                         {colTasks.length === 0 && (
-                          <div className={`h-24 rounded-2xl border border-dashed flex items-center justify-center text-[11px] font-semibold transition-colors ${
+                          <div className={`h-28 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
                             isDropTarget
                               ? 'border-indigo-400 text-indigo-400 bg-indigo-500/5'
                               : isDark
-                              ? 'border-white/10 text-zinc-500'
-                              : 'border-zinc-200 text-zinc-400'
+                              ? 'border-white/10 text-zinc-500 bg-white/[0.01]'
+                              : 'border-zinc-200 text-zinc-400 bg-zinc-50/50'
                           }`}>
-                            {draggedTaskId ? `Drop task into ${col}` : `No ${col.toLowerCase()} tasks`}
+                            <span>{draggedTaskId ? `Drop task into ${col}` : `No ${col.toLowerCase()} tasks`}</span>
                           </div>
                         )}
                         {colTasks.map((t) => {
                           const isTaskOpen = expandedTaskId === t.id;
+                          const plat = String(t.platform || '').toUpperCase();
+                          const platClass = plat.includes('INSTA')
+                            ? 'bg-pink-500/15 text-pink-400 border-pink-500/25'
+                            : plat.includes('LINKED')
+                            ? 'bg-sky-500/15 text-sky-400 border-sky-500/25'
+                            : plat.includes('YOU')
+                            ? 'bg-rose-500/15 text-rose-400 border-rose-500/25'
+                            : 'bg-indigo-500/15 text-indigo-400 border-indigo-500/25';
+
                           return (
                           <div 
                             key={t.id}
@@ -1179,35 +1255,61 @@ export default function FluentaApp({
                               setDraggedTaskId(null);
                               setDragOverCol(null);
                             }}
-                            className={`rounded-2xl border transition-all overflow-hidden cursor-grab active:cursor-grabbing ${
+                            className={`group relative rounded-2xl border transition-all duration-200 overflow-hidden cursor-grab active:cursor-grabbing ${
                               String(draggedTaskId) === String(t.id)
                                 ? 'opacity-50 scale-[0.98] ring-2 ring-indigo-500/50'
-                                : 'hover:border-indigo-500/30'
+                                : 'hover:-translate-y-0.5 hover:border-indigo-500/40 hover:shadow-lg hover:shadow-black/20'
                             } ${
-                              isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200'
+                              isDark
+                                ? 'bg-[#12131d]/90 border-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+                                : 'bg-white border-zinc-200/80 shadow-sm'
                             }`}
                           >
+                            <div className={`absolute left-0 top-3 bottom-3 w-[3px] rounded-r-full ${colTheme.accent}`} />
+
                             {/* Compact Task Dropdown Header */}
                             <button
                               type="button"
                               onClick={() => setExpandedTaskId(isTaskOpen ? null : t.id)}
-                              className="w-full p-4 flex items-start justify-between gap-2 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                              className="w-full p-4 pl-5 flex items-start justify-between gap-3 text-left hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors"
                             >
-                              <div className="min-w-0">
-                                <h3 className="font-extrabold text-sm leading-snug truncate">{t.title}</h3>
-                                <div className="flex items-center gap-2 mt-1">
-                                  <span className="text-[11px] font-bold text-zinc-400 uppercase">{t.assignee}</span>
-                                  <span className="text-[10px] font-mono text-zinc-400 bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.2 rounded">{t.code}</span>
+                              <div className="min-w-0 flex-1 space-y-2">
+                                <h3 className="font-bold text-[13px] leading-snug tracking-tight truncate group-hover:text-indigo-400 transition-colors">
+                                  {t.title}
+                                </h3>
+                                <div className="flex items-center flex-wrap gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
+                                    <span className="w-4 h-4 rounded-full bg-indigo-500/20 text-indigo-400 text-[9px] font-extrabold flex items-center justify-center">
+                                      {String(t.assignee || '?').charAt(0).toUpperCase()}
+                                    </span>
+                                    <span className="uppercase">{t.assignee}</span>
+                                  </span>
+                                  <span className="text-[10px] font-mono text-zinc-400 bg-zinc-200/70 dark:bg-white/[0.06] px-1.5 py-0.5 rounded-md">
+                                    {t.code}
+                                  </span>
+                                  {t.scheduledDate && (
+                                    <span className="text-[10px] font-mono text-zinc-500">
+                                      • {t.scheduledDate}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300">
-                                  {t.platform}
-                                </span>
-                                {isTaskOpen ? (
-                                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
-                                ) : (
-                                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                              <div className="flex flex-col items-end gap-2 shrink-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${platClass}`}>
+                                    {t.platform}
+                                  </span>
+                                  {isTaskOpen ? (
+                                    <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+                                  ) : (
+                                    <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                                  )}
+                                </div>
+                                {t.chats && t.chats.length > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-400">
+                                    <MessageSquare className="w-2.5 h-2.5" />
+                                    {t.chats.length}
+                                  </span>
                                 )}
                               </div>
                             </button>
@@ -1681,6 +1783,7 @@ export default function FluentaApp({
             <AttendanceMonSatView
               attendance={attendance}
               attendanceLogs={attendanceLogs}
+              timeOffList={timeOffList}
               isDark={isDark}
               searchQuery={searchQuery}
               canManageAttendance={effectiveHasPerm('manage_attendance') || currentUser?.role === 'ADMIN'}
@@ -1928,6 +2031,18 @@ export default function FluentaApp({
         )}
 
         {/* =================================================== */}
+        {/* VIEW: SALARY & PAYROLL (ADMIN ONLY)                 */}
+        {/* =================================================== */}
+        {activeTab === 'Salary' && currentUser?.role === 'ADMIN' && (
+          <SalaryManagementView
+            salaries={salaries}
+            isDark={isDark}
+            searchQuery={searchQuery}
+            onUpsertSalary={onUpsertSalary}
+          />
+        )}
+
+        {/* =================================================== */}
         {/* VIEW: ACCESS CONTROL & GOOGLE ALLOWLIST (ADMIN)     */}
         {/* =================================================== */}
         {activeTab === 'Access Control' && currentUser?.role === 'ADMIN' && (
@@ -1963,7 +2078,7 @@ export default function FluentaApp({
                   {['ALL', 'TASK', 'ATTENDANCE', 'TIMEOFF', 'CLIENT', 'MEMBER', 'AUTH'].map(cat => (
                     <button
                       key={cat}
-                      onClick={() => setAuditFilter(cat)}
+                      onClick={() => { setAuditFilter(cat); setAuditPage(1); }}
                       className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
                         auditFilter === cat ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-[#19181d] text-white font-bold') : 'text-zinc-400'
                       }`}
@@ -1988,44 +2103,58 @@ export default function FluentaApp({
             <div className={`rounded-3xl border shadow-xl overflow-hidden ${
               isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
             }`}>
-              {auditLogs.length === 0 ? (
+              {auditPaged.items.length === 0 && !auditPaged.loading ? (
                 <div className="p-10 text-center text-xs text-zinc-400">
                   {backendOnline
                     ? 'No audit events recorded yet.'
                     : 'Connect to the backend server to view live company audit logs.'}
                 </div>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
-                      <th className="py-4 px-6">Actor</th>
-                      <th className="py-4 px-6">Role</th>
-                      <th className="py-4 px-6">Action</th>
-                      <th className="py-4 px-6">Entity</th>
-                      <th className="py-4 px-6">Details</th>
-                      <th className="py-4 px-6 text-right">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
-                    {auditLogs
-                      .filter(l => auditFilter === 'ALL' || l.entity_type === auditFilter)
-                      .filter(l => !q || l.actor_name?.toLowerCase().includes(q) || l.details?.toLowerCase().includes(q) || l.action?.toLowerCase().includes(q))
-                      .map((log) => (
-                        <tr key={log.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
-                          <td className="py-3.5 px-6 font-bold">{log.actor_name}</td>
-                          <td className="py-3.5 px-6">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-500">
-                              {log.actor_role}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-6 font-mono text-[11px] text-purple-500 font-bold">{log.action}</td>
-                          <td className="py-3.5 px-6 text-zinc-400">{log.entity_type}</td>
-                          <td className="py-3.5 px-6 max-w-md truncate">{log.details}</td>
-                          <td className="py-3.5 px-6 text-right font-mono text-[11px] text-zinc-400">{log.created_at}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
+                <>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                        <th className="py-4 px-6">Actor</th>
+                        <th className="py-4 px-6">Role</th>
+                        <th className="py-4 px-6">Action</th>
+                        <th className="py-4 px-6">Entity</th>
+                        <th className="py-4 px-6">Details</th>
+                        <th className="py-4 px-6 text-right">Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
+                      {auditPaged.items
+                        .filter(l => !q || l.actor_name?.toLowerCase().includes(q) || l.details?.toLowerCase().includes(q) || l.action?.toLowerCase().includes(q))
+                        .map((log) => (
+                          <tr key={log.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                            <td className="py-3.5 px-6 font-bold">{log.actor_name}</td>
+                            <td className="py-3.5 px-6">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-500">
+                                {log.actor_role}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-6 font-mono text-[11px] text-purple-500 font-bold">{log.action}</td>
+                            <td className="py-3.5 px-6 text-zinc-400">{log.entity_type}</td>
+                            <td className="py-3.5 px-6 max-w-md truncate">{log.details}</td>
+                            <td className="py-3.5 px-6 text-right font-mono text-[11px] text-zinc-400">{log.created_at}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                  <PaginationBar
+                    page={auditPage}
+                    totalPages={auditPaged.totalPages}
+                    total={auditPaged.total}
+                    limit={auditLimit}
+                    loading={auditPaged.loading}
+                    isDark={isDark}
+                    onPageChange={(p) => setAuditPage(p)}
+                    onLimitChange={(nextLim) => {
+                      setAuditLimit(nextLim);
+                      setAuditPage(1);
+                    }}
+                  />
+                </>
               )}
             </div>
           </div>

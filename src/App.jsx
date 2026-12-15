@@ -41,6 +41,7 @@ export default function App() {
   const [adFunnelRows, setAdFunnelRows] = useState([]);
   const [appAcquisitionLogs, setAppAcquisitionLogs] = useState([]);
   const [calendarEvents, setCalendarEvents] = useState([]);
+  const [salaries, setSalaries] = useState([]);
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -75,6 +76,7 @@ export default function App() {
       if (data.adDailyLogs) setAdDailyLogs(data.adDailyLogs);
       if (data.adFunnelRows) setAdFunnelRows(data.adFunnelRows);
       if (data.appAcquisitionLogs) setAppAcquisitionLogs(data.appAcquisitionLogs);
+      if (data.salaries) setSalaries(data.salaries);
       setBackendOnline(true);
       setBackendError('');
 
@@ -236,6 +238,28 @@ export default function App() {
   const handleDeleteAdminUser = async (id) => {
     await api.deleteAdminUser(id);
     await loadFromBackend();
+  };
+
+  const handleUpsertSalary = async (payload) => {
+    setSalaries((prev) => {
+      const exists = prev.some((s) => s.id === payload.id || (s.userId && s.userId === payload.userId && s.monthKey === payload.monthKey));
+      if (exists) {
+        return prev.map((s) =>
+          s.id === payload.id || (s.userId && s.userId === payload.userId && s.monthKey === payload.monthKey)
+            ? { ...s, ...payload }
+            : s
+        );
+      }
+      return [...prev, payload];
+    });
+    if (backendOnline) {
+      try {
+        await api.upsertSalary(payload);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
   };
 
   // Actions wired to Backend API (with optimistic local updates)
@@ -819,6 +843,8 @@ export default function App() {
     onAddAcquisitionRow: handleAddAcquisitionRow,
     onUpdateAcquisitionRow: handleUpdateAcquisitionRow,
     onDeleteAcquisitionRow: handleDeleteAcquisitionRow,
+    salaries,
+    onUpsertSalary: handleUpsertSalary,
     onRefreshData: loadFromBackend,
     onLogout: handleLogout,
     onOpenLogin: () => setNeedsLogin(true)

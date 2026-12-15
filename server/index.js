@@ -32,6 +32,27 @@ const app = express();
 const PORT = Number(process.env.PORT || 4000);
 const allowDemoSwitch = process.env.NODE_ENV !== 'production' || process.env.ALLOW_DEMO_SWITCH === 'true';
 
+function parsePagination(query, defaultLimit = 25, maxLimit = 100) {
+  const hasPage = query?.page !== undefined || query?.paginated === 'true';
+  const page = Math.max(1, Number.parseInt(query?.page, 10) || 1);
+  const limit = Math.min(maxLimit, Math.max(1, Number.parseInt(query?.limit, 10) || defaultLimit));
+  const offset = (page - 1) * limit;
+  return { hasPage, page, limit, offset };
+}
+
+function buildPaginatedResponse(items, total, page, limit) {
+  const totalNum = Number(total || 0);
+  const totalPages = Math.max(1, Math.ceil(totalNum / limit));
+  return {
+    items,
+    total: totalNum,
+    page,
+    limit,
+    totalPages,
+    hasMore: page < totalPages
+  };
+}
+
 app.use(cors({
   origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : true,
   credentials: true
@@ -247,6 +268,74 @@ function formatPost(p) {
     clientRemarks: p.client_remarks || '',
     extraCols
   };
+}
+
+function getCurrentMonthKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+async function getSalariesForMonth(monthKey = getCurrentMonthKey()) {
+  const [teamUsers, salaryRows] = await Promise.all([
+    queryAll("SELECT id, name, email, role, department, avatar, avatar_bg FROM users WHERE role != 'ADMIN' ORDER BY name ASC"),
+    queryAll('SELECT * FROM salaries WHERE month_key = ?', [monthKey])
+  ]);
+
+  const byUserId = new Map();
+  const byName = new Map();
+  salaryRows.forEach((s) => {
+    if (s.user_id) byUserId.set(s.user_id, s);
+    if (s.member_name) byName.set(String(s.member_name).trim().toLowerCase(), s);
+  });
+
+  const merged = teamUsers.map((u) => {
+    const rec = byUserId.get(u.id) || byName.get(String(u.name || '').trim().toLowerCase());
+    return {
+      id: rec?.id || `sal_${u.id}_${monthKey}`,
+      userId: u.id,
+      memberName: u.name,
+      email: u.email || '',
+      avatar: u.avatar || (u.name ? u.name.charAt(0).toUpperCase() : '?'),
+      avatarBg: u.avatar_bg || 'bg-indigo-600',
+      role: u.role || 'EMPLOYEE',
+      department: u.department || 'TECH',
+      monthKey,
+      amount: Number(rec?.amount || 0),
+      status: rec?.status === 'PAID' ? 'PAID' : 'UNPAID',
+      paidAt: rec?.paid_at || '',
+      notes: rec?.notes || '',
+      updatedBy: rec?.updated_by || '',
+      updatedAt: rec?.updated_at || ''
+    };
+  });
+
+  const seenIds = new Set(merged.map((m) => m.id));
+  salaryRows.forEach((s) => {
+    const sid = s.id;
+    if (!seenIds.has(sid) && !teamUsers.some((u) => u.id === s.user_id || String(u.name).toLowerCase() === String(s.member_name).toLowerCase())) {
+      merged.push({
+        id: sid,
+        userId: s.user_id || '',
+        memberName: s.member_name,
+        email: '',
+        avatar: s.member_name ? s.member_name.charAt(0).toUpperCase() : '?',
+        avatarBg: 'bg-indigo-600',
+        role: s.role || 'EMPLOYEE',
+        department: s.department || 'TECH',
+        monthKey,
+        amount: Number(s.amount || 0),
+        status: s.status === 'PAID' ? 'PAID' : 'UNPAID',
+        paidAt: s.paid_at || '',
+        notes: s.notes || '',
+        updatedBy: s.updated_by || '',
+        updatedAt: s.updated_at || ''
+      });
+    }
+  });
+
+  return merged;
 }
 
 function formatTimeOff(to) {
@@ -644,7 +733,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const canViewAudit = req.user.role === 'ADMIN' || req.user.permissions?.includes('view_audit');
   const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
-  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows] = await Promise.all([
+  const isAdmin = req.user.role === 'ADMIN';
+  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
@@ -658,14 +748,15 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
       ? queryAll('SELECT * FROM attendance ORDER BY id ASC')
       : queryAll('SELECT * FROM attendance WHERE user_id = ? OR lower(name) = lower(?) ORDER BY id ASC', [req.user.id, req.user.name]),
     canManageAttendance
-      ? queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, member_name ASC')
-      : queryAll('SELECT * FROM attendance_logs WHERE lower(member_name) = lower(?) ORDER BY date DESC, member_name ASC', [req.user.name]),
-    canViewAudit ? queryAll('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50') : Promise.resolve([]),
+      ? queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, member_name ASC LIMIT 250')
+      : queryAll('SELECT * FROM attendance_logs WHERE lower(member_name) = lower(?) ORDER BY date DESC, member_name ASC LIMIT 120', [req.user.name]),
+    canViewAudit ? queryAll('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 25') : Promise.resolve([]),
     queryAll('SELECT * FROM calendar_events ORDER BY event_date ASC, id DESC'),
     queryAll('SELECT * FROM ad_campaigns ORDER BY start_date DESC, id DESC'),
     queryAll('SELECT * FROM ad_daily_logs ORDER BY date ASC, id ASC'),
     queryAll('SELECT * FROM ad_funnel_rows ORDER BY id ASC'),
-    queryAll('SELECT * FROM app_acquisition_logs ORDER BY date ASC, id ASC')
+    queryAll('SELECT * FROM app_acquisition_logs ORDER BY date ASC, id ASC'),
+    isAdmin ? getSalariesForMonth(getCurrentMonthKey()) : Promise.resolve([])
   ]);
 
   res.json({
@@ -691,7 +782,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     adCampaigns: adRows.map(formatAdCampaign),
     adDailyLogs: dailyRows.map(formatDailyLog),
     adFunnelRows: funnelRows.map(formatFunnelRow),
-    appAcquisitionLogs: acqRows.map(formatAcquisitionRow)
+    appAcquisitionLogs: acqRows.map(formatAcquisitionRow),
+    salaries
   });
 });
 
@@ -906,9 +998,34 @@ app.post('/api/tasks/:id/chats', requireAuth, async (req, res) => {
 // ===================================================
 // POST TRACKER
 // ===================================================
-app.get('/api/posts', requireAuth, async (_req, res) => {
-  const rows = await queryAll('SELECT * FROM posts ORDER BY created_at DESC');
-  res.json(rows.map(formatPost));
+app.get('/api/posts', requireAuth, async (req, res) => {
+  const { hasPage, page, limit, offset } = parsePagination(req.query, 25, 100);
+  const company = req.query.company && req.query.company !== 'ALL' && req.query.company !== 'All' ? String(req.query.company).trim() : '';
+  const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+
+  const where = [];
+  const params = [];
+  if (company) {
+    where.push('lower(company) = lower(?)');
+    params.push(company);
+  }
+  if (search) {
+    where.push('(lower(company) LIKE ? OR lower(content_id) LIKE ? OR lower(title) LIKE ? OR lower(assigned_to) LIKE ? OR lower(client_remarks) LIKE ?)');
+    const like = `%${search}%`;
+    params.push(like, like, like, like, like);
+  }
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  if (!hasPage) {
+    const rows = await queryAll(`SELECT * FROM posts ${whereSql} ORDER BY created_at DESC`, params);
+    return res.json(rows.map(formatPost));
+  }
+
+  const [countRow, rows] = await Promise.all([
+    queryOne(`SELECT COUNT(*) AS cnt FROM posts ${whereSql}`, params),
+    queryAll(`SELECT * FROM posts ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset])
+  ]);
+  return res.json(buildPaginatedResponse(rows.map(formatPost), countRow?.cnt, page, limit));
 });
 
 app.post('/api/posts', requireAuth, requirePermission('manage_posts'), async (req, res) => {
@@ -1046,10 +1163,20 @@ app.delete('/api/posts/:id', requireAuth, requirePermission('manage_posts'), asy
 // ===================================================
 app.get('/api/timeoff', requireAuth, async (req, res) => {
   const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
-  const rows = canReviewTimeOff
-    ? await queryAll('SELECT * FROM time_off ORDER BY created_at DESC')
-    : await queryAll('SELECT * FROM time_off WHERE user_id = ? OR lower(user_name) = lower(?) ORDER BY created_at DESC', [req.user.id, req.user.name]);
-  res.json(rows.map(formatTimeOff));
+  const { hasPage, page, limit, offset } = parsePagination(req.query, 20, 100);
+  const whereSql = canReviewTimeOff ? '' : 'WHERE user_id = ? OR lower(user_name) = lower(?)';
+  const params = canReviewTimeOff ? [] : [req.user.id, req.user.name];
+
+  if (!hasPage) {
+    const rows = await queryAll(`SELECT * FROM time_off ${whereSql} ORDER BY created_at DESC`, params);
+    return res.json(rows.map(formatTimeOff));
+  }
+
+  const [countRow, rows] = await Promise.all([
+    queryOne(`SELECT COUNT(*) AS cnt FROM time_off ${whereSql}`, params),
+    queryAll(`SELECT * FROM time_off ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset])
+  ]);
+  return res.json(buildPaginatedResponse(rows.map(formatTimeOff), countRow?.cnt, page, limit));
 });
 
 app.post('/api/timeoff', requireAuth, async (req, res) => {
@@ -1060,11 +1187,14 @@ app.post('/api/timeoff', requireAuth, async (req, res) => {
   const id = `to-${Date.now()}`;
   const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
   const userName = (canReviewTimeOff && b.user ? b.user : req.user.name).toUpperCase();
+  const initialStatus = canReviewTimeOff ? 'APPROVED' : 'PENDING';
+  const reviewedBy = canReviewTimeOff ? req.user.name : null;
+  const reviewedAt = canReviewTimeOff ? new Date().toISOString() : null;
 
   await execute(
-    `INSERT INTO time_off (id, user_name, user_id, from_date, to_date, days, reason, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
-    [id, userName, req.user.id, b.from, b.to, Number(b.days) || 1, b.reason]
+    `INSERT INTO time_off (id, user_name, user_id, from_date, to_date, days, reason, status, reviewed_by, reviewed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, userName, req.user.id, b.from, b.to, Number(b.days) || 1, b.reason, initialStatus, reviewedBy, reviewedAt]
   );
 
   await logAudit({ actor: req.user, action: 'TIMEOFF_REQUESTED', entityType: 'TIMEOFF', entityId: id, details: `${userName} requested ${b.days} day(s)` });
@@ -1304,6 +1434,20 @@ app.post('/api/attendance/mark', requireAuth, async (req, res) => {
     if (date !== todayIso) {
       return res.status(403).json({ error: 'Only Admin or higher authority can edit past/other dates attendance' });
     }
+    const approvedLeave = await queryOne(
+      `SELECT id FROM time_off
+       WHERE status = 'APPROVED'
+         AND (user_id = ? OR lower(user_name) = lower(?))
+         AND from_date <= ? AND to_date >= ?`,
+      [req.user.id, req.user.name, date, date]
+    );
+    const existingLogForDay = await queryOne(
+      'SELECT status FROM attendance_logs WHERE lower(member_name) = lower(?) AND date = ?',
+      [name.trim(), date]
+    );
+    if (approvedLeave || existingLogForDay?.status === 'ON LEAVE') {
+      return res.status(403).json({ error: 'Attendance is locked because you are on approved leave for this date' });
+    }
   }
   const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
   if (dayOfWeek === 0) {
@@ -1348,9 +1492,76 @@ app.post('/api/attendance/mark', requireAuth, async (req, res) => {
 // COMPANY MONITORING: AUDIT LOGS & LIVE ANALYTICS
 // ===================================================
 app.get('/api/audit-logs', requireAuth, requirePermission('view_audit'), async (req, res) => {
-  const limit = Math.min(200, Number(req.query.limit || 50));
-  const logs = await queryAll('SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?', [limit]);
-  res.json(logs);
+  const { hasPage, page, limit, offset } = parsePagination(req.query, 20, 100);
+  const entityType = req.query.entityType && req.query.entityType !== 'ALL' ? String(req.query.entityType).toUpperCase() : '';
+  const whereSql = entityType ? 'WHERE upper(entity_type) = ?' : '';
+  const params = entityType ? [entityType] : [];
+
+  if (!hasPage) {
+    const rows = await queryAll(`SELECT * FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ?`, [...params, limit]);
+    return res.json(rows);
+  }
+
+  const [countRow, rows] = await Promise.all([
+    queryOne(`SELECT COUNT(*) AS cnt FROM audit_logs ${whereSql}`, params),
+    queryAll(`SELECT * FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`, [...params, limit, offset])
+  ]);
+  return res.json(buildPaginatedResponse(rows, countRow?.cnt, page, limit));
+});
+
+// ===================================================
+// ADMIN PAYROLL / SALARY MANAGEMENT (REAL-TIME)
+// ===================================================
+app.get('/api/salaries', requireAuth, requireRole('ADMIN'), async (req, res) => {
+  const monthKey = String(req.query.month || getCurrentMonthKey()).trim();
+  const rows = await getSalariesForMonth(monthKey);
+  res.json({ monthKey, items: rows });
+});
+
+app.put('/api/salaries/upsert', requireAuth, requireRole('ADMIN'), async (req, res) => {
+  const b = req.body || {};
+  const memberName = String(b.memberName || '').trim();
+  if (!memberName) return res.status(400).json({ error: 'Member name is required' });
+
+  const monthKey = String(b.monthKey || getCurrentMonthKey()).trim();
+  const userId = String(b.userId || '').trim();
+  const amount = Math.max(0, Number(b.amount || 0));
+  const status = String(b.status || 'UNPAID').toUpperCase() === 'PAID' ? 'PAID' : 'UNPAID';
+  const notes = String(b.notes || '');
+  const nowIso = new Date().toISOString();
+
+  const existing = userId
+    ? await queryOne('SELECT * FROM salaries WHERE month_key = ? AND (user_id = ? OR lower(member_name) = lower(?))', [monthKey, userId, memberName])
+    : await queryOne('SELECT * FROM salaries WHERE month_key = ? AND lower(member_name) = lower(?)', [monthKey, memberName]);
+
+  const paidAt = status === 'PAID' ? (existing?.paid_at || nowIso) : '';
+  const id = existing?.id || `sal_${userId || Date.now()}_${monthKey}`;
+
+  if (existing) {
+    await execute(
+      `UPDATE salaries SET user_id = ?, member_name = ?, role = ?, department = ?, amount = ?, status = ?, paid_at = ?, notes = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
+      [userId || existing.user_id, memberName, b.role || existing.role, b.department || existing.department, amount, status, paidAt, notes, req.user.name, nowIso, existing.id]
+    );
+  } else {
+    await execute(
+      `INSERT INTO salaries (id, user_id, member_name, role, department, month_key, amount, status, paid_at, notes, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, userId, memberName, b.role || 'EMPLOYEE', b.department || 'TECH', monthKey, amount, status, paidAt, notes, req.user.name, nowIso]
+    );
+  }
+
+  await logAudit({
+    actor: req.user,
+    action: 'SALARY_UPDATED',
+    entityType: 'SALARY',
+    entityId: id,
+    details: `${memberName} (${monthKey}): ₹${amount} • ${status}`
+  });
+  broadcastEvent('data_changed', { entity: 'salaries', monthKey });
+
+  const updatedRows = await getSalariesForMonth(monthKey);
+  const updatedItem = updatedRows.find((r) => r.id === id || String(r.memberName).toLowerCase() === memberName.toLowerCase());
+  res.json(updatedItem || { id, userId, memberName, monthKey, amount, status, paidAt, notes });
 });
 
 app.get('/api/analytics/overview', requireAuth, async (_req, res) => {

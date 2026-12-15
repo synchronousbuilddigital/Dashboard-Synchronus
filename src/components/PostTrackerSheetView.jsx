@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, ExternalLink, Columns, Table2, Search, X } from 'lucide-react';
+import { api } from '../api/client';
+import PaginationBar from './PaginationBar';
 
 const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -111,18 +113,85 @@ export default function PostTrackerSheetView({
   const [newColLabel, setNewColLabel] = useState('');
   const [isAddingRow, setIsAddingRow] = useState(false);
 
-  const visiblePosts = posts.filter((p) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      (p.company || '').toLowerCase().includes(q) ||
-      (p.contentId || '').toLowerCase().includes(q) ||
-      (p.title || '').toLowerCase().includes(q) ||
-      (p.assignedTo || '').toLowerCase().includes(q) ||
-      (p.clientRemarks || '').toLowerCase().includes(q) ||
-      (p.status || '').toLowerCase().includes(q)
-    );
-  });
+  // Server-side API pagination state
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(15);
+  const [pagedRows, setPagedRows] = useState([]);
+  const [totalRows, setTotalRows] = useState(posts.length);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loadingPage, setLoadingPage] = useState(false);
+
+  const fetchPage = useCallback(async (targetPage = page, targetLimit = limit) => {
+    setLoadingPage(true);
+    try {
+      const res = await api.getPostsPage({
+        page: targetPage,
+        limit: targetLimit,
+        company: brandFilter,
+        search: searchQuery.trim()
+      });
+      if (res && Array.isArray(res.items)) {
+        setPagedRows(res.items);
+        setTotalRows(res.total);
+        setTotalPages(res.totalPages);
+        if (targetPage > res.totalPages) {
+          setPage(res.totalPages);
+        }
+      } else if (Array.isArray(res)) {
+        const filtered = res.filter((p) => {
+          if (brandFilter && brandFilter !== 'ALL' && brandFilter !== 'All' && String(p.company || '').toLowerCase() !== brandFilter.toLowerCase()) {
+            return false;
+          }
+          if (!searchQuery.trim()) return true;
+          const q = searchQuery.toLowerCase();
+          return (
+            (p.company || '').toLowerCase().includes(q) ||
+            (p.contentId || '').toLowerCase().includes(q) ||
+            (p.title || '').toLowerCase().includes(q) ||
+            (p.assignedTo || '').toLowerCase().includes(q) ||
+            (p.clientRemarks || '').toLowerCase().includes(q) ||
+            (p.status || '').toLowerCase().includes(q)
+          );
+        });
+        const tp = Math.max(1, Math.ceil(filtered.length / targetLimit));
+        const safeP = Math.min(targetPage, tp);
+        setTotalRows(filtered.length);
+        setTotalPages(tp);
+        setPagedRows(filtered.slice((safeP - 1) * targetLimit, safeP * targetLimit));
+      }
+    } catch {
+      // Fallback to local slice if API is unreachable
+      const filtered = posts.filter((p) => {
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase();
+        return (
+          (p.company || '').toLowerCase().includes(q) ||
+          (p.contentId || '').toLowerCase().includes(q) ||
+          (p.title || '').toLowerCase().includes(q) ||
+          (p.assignedTo || '').toLowerCase().includes(q) ||
+          (p.clientRemarks || '').toLowerCase().includes(q) ||
+          (p.status || '').toLowerCase().includes(q)
+        );
+      });
+      const tp = Math.max(1, Math.ceil(filtered.length / targetLimit));
+      const safeP = Math.min(targetPage, tp);
+      setTotalRows(filtered.length);
+      setTotalPages(tp);
+      setPagedRows(filtered.slice((safeP - 1) * targetLimit, safeP * targetLimit));
+    } finally {
+      setLoadingPage(false);
+    }
+  }, [page, limit, brandFilter, searchQuery, posts]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [brandFilter, searchQuery, limit]);
+
+  useEffect(() => {
+    fetchPage(page, limit);
+  }, [page, limit, brandFilter, searchQuery, posts, fetchPage]);
+
+  const visiblePosts = pagedRows;
 
   const handleAddRow = async () => {
     if (!onAddPost || isAddingRow) return;
@@ -536,6 +605,20 @@ export default function PostTrackerSheetView({
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        page={page}
+        totalPages={totalPages}
+        total={totalRows}
+        limit={limit}
+        loading={loadingPage}
+        isDark={isDark}
+        onPageChange={(nextPage) => setPage(nextPage)}
+        onLimitChange={(nextLimit) => {
+          setLimit(nextLimit);
+          setPage(1);
+        }}
+      />
     </div>
   );
 }
