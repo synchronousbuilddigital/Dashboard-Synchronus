@@ -42,6 +42,7 @@ export default function App() {
   const [appAcquisitionLogs, setAppAcquisitionLogs] = useState([]);
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [salaries, setSalaries] = useState([]);
+  const [devProjects, setDevProjects] = useState([]);
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -77,6 +78,7 @@ export default function App() {
       if (data.adFunnelRows) setAdFunnelRows(data.adFunnelRows);
       if (data.appAcquisitionLogs) setAppAcquisitionLogs(data.appAcquisitionLogs);
       if (data.salaries) setSalaries(data.salaries);
+      if (data.devProjects) setDevProjects(data.devProjects);
       setBackendOnline(true);
       setBackendError('');
 
@@ -238,6 +240,69 @@ export default function App() {
   const handleDeleteAdminUser = async (id) => {
     await api.deleteAdminUser(id);
     await loadFromBackend();
+  };
+
+  const handleCreateDevProject = async (payload) => {
+    setDevProjects((prev) => [payload, ...prev]);
+    if (backendOnline) {
+      try {
+        await api.createDevProject(payload);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleUpdateDevProject = async (id, updates) => {
+    setDevProjects((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
+    if (backendOnline) {
+      try {
+        await api.updateDevProject(id, updates);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleDeleteDevProject = async (id) => {
+    setDevProjects((prev) => prev.filter((p) => p.id !== id));
+    if (backendOnline) {
+      try {
+        await api.deleteDevProject(id);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleAddDevProjectUpdate = async (id, payload) => {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
+    const optimistic = {
+      id: `du-${Date.now()}`,
+      date: payload.date || `${dd}-${mm}-${yyyy}`,
+      author: currentUser?.name || 'Developer',
+      note: payload.note,
+      createdAt: now.toISOString()
+    };
+    setDevProjects((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, dailyUpdates: [optimistic, ...(p.dailyUpdates || [])] } : p
+      )
+    );
+    if (backendOnline) {
+      try {
+        await api.addDevProjectUpdate(id, payload);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
   };
 
   const handleUpsertSalary = async (payload) => {
@@ -551,11 +616,22 @@ export default function App() {
     }
   };
 
-  const handleMarkDailyAttendance = async ({ attendanceId, name, department, date, status }) => {
-    const checkIn = status === 'PRESENT' ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-';
+  const handleMarkDailyAttendance = async ({ attendanceId, name, department, date, status, action }) => {
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const resolvedStatus = action === 'PUNCH_IN' || action === 'PUNCH_OUT' ? 'PRESENT' : status;
     setAttendanceLogs((prev) => {
       const idx = prev.findIndex((l) => l.name.toLowerCase() === name.toLowerCase() && l.date === date);
-      const entry = { id: `al-${Date.now()}`, attendanceId, name, department, date, status, checkIn };
+      const existing = idx >= 0 ? prev[idx] : null;
+      let checkIn = '-';
+      let checkOut = '-';
+      if (action === 'PUNCH_OUT') {
+        checkIn = existing?.checkIn && existing.checkIn !== '-' ? existing.checkIn : nowTime;
+        checkOut = nowTime;
+      } else if (resolvedStatus === 'PRESENT') {
+        checkIn = action !== 'PUNCH_IN' && existing?.checkIn && existing.checkIn !== '-' ? existing.checkIn : nowTime;
+        checkOut = action === 'PUNCH_IN' ? '-' : (existing?.checkOut || '-');
+      }
+      const entry = { id: existing?.id || `al-${Date.now()}`, attendanceId, name, department, date, status: resolvedStatus, checkIn, checkOut };
       if (idx >= 0) {
         const copy = [...prev];
         copy[idx] = { ...copy[idx], ...entry };
@@ -565,11 +641,20 @@ export default function App() {
     });
     const todayIso = new Date().toISOString().slice(0, 10);
     if (date === todayIso && attendanceId) {
-      setAttendance(prev => prev.map(a => a.id === attendanceId ? { ...a, status, checkIn } : a));
+      setAttendance(prev => prev.map(a => {
+        if (a.id !== attendanceId) return a;
+        if (action === 'PUNCH_OUT') {
+          return { ...a, status: 'PRESENT', checkIn: a.checkIn && a.checkIn !== '-' ? a.checkIn : nowTime, checkOut: nowTime };
+        }
+        if (resolvedStatus === 'PRESENT') {
+          return { ...a, status: 'PRESENT', checkIn: action !== 'PUNCH_IN' && a.checkIn && a.checkIn !== '-' ? a.checkIn : nowTime, checkOut: action === 'PUNCH_IN' ? '-' : (a.checkOut || '-') };
+        }
+        return { ...a, status: resolvedStatus, checkIn: '-', checkOut: '-' };
+      }));
     }
     if (backendOnline) {
       try {
-        await api.markDailyAttendance({ attendanceId, name, department, date, status });
+        await api.markDailyAttendance({ attendanceId, name, department, date, status: resolvedStatus, action });
         await loadFromBackend();
       } catch (err) {
         console.error(err);
@@ -845,6 +930,11 @@ export default function App() {
     onDeleteAcquisitionRow: handleDeleteAcquisitionRow,
     salaries,
     onUpsertSalary: handleUpsertSalary,
+    devProjects,
+    onCreateDevProject: handleCreateDevProject,
+    onUpdateDevProject: handleUpdateDevProject,
+    onAddDevProjectUpdate: handleAddDevProjectUpdate,
+    onDeleteDevProject: handleDeleteDevProject,
     onRefreshData: loadFromBackend,
     onLogout: handleLogout,
     onOpenLogin: () => setNeedsLogin(true)

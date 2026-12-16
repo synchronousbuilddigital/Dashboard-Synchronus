@@ -40,7 +40,9 @@ import {
   LayoutGrid,
   ChevronDown,
   ChevronUp,
-  Wallet
+  Wallet,
+  Code2,
+  Menu
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import CalendarEventsView from '../CalendarEventsView';
@@ -53,6 +55,7 @@ import AttendanceMonSatView from '../AttendanceMonSatView';
 import PostTrackerSheetView from '../PostTrackerSheetView';
 import PaginationBar from '../PaginationBar';
 import SalaryManagementView from '../SalaryManagementView';
+import DevTrackerView from '../DevTrackerView';
 import { api } from '../../api/client';
 
 export default function FluentaApp({ 
@@ -119,6 +122,11 @@ export default function FluentaApp({
   onDeleteAcquisitionRow,
   salaries = [],
   onUpsertSalary,
+  devProjects = [],
+  onCreateDevProject,
+  onUpdateDevProject,
+  onAddDevProjectUpdate,
+  onDeleteDevProject,
   onRefreshData,
   onLogout,
   onOpenLogin
@@ -149,6 +157,7 @@ export default function FluentaApp({
   const [leaveForm, setLeaveForm] = useState({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
   const [pendingCampaignView, setPendingCampaignView] = useState(null);
   const [adminViewDept, setAdminViewDept] = useState('EXECUTIVE');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navigateToTab = (tabId, { search = '', campaignView = null } = {}) => {
     setActiveTab(tabId);
@@ -253,6 +262,7 @@ export default function FluentaApp({
     { id: 'Campaigns / Ads', icon: Megaphone, perm: 'view_ads' },
     { id: 'Time Off', icon: Clock, perm: 'approve_timeoff' },
     { id: 'Brands', icon: Briefcase, perm: 'view_brandsync' },
+    { id: 'Dev Tracker', icon: Code2, perm: 'view_dev_tracker' },
     { id: 'Attendance', icon: UserCheck, perm: 'view_attendance' },
     { id: 'Salary', icon: Wallet, adminOnly: true },
     { id: 'Audit Log', icon: Activity, perm: 'view_audit' },
@@ -456,10 +466,10 @@ export default function FluentaApp({
   }, [tasks, posts, calendarEvents, chartMode]);
 
   return (
-    <div className={`paper-canvas p-4 sm:p-6 h-full overflow-hidden flex gap-5 sm:gap-6 transition-colors duration-300 ${
+    <div className={`paper-canvas p-3 sm:p-5 lg:p-6 h-full overflow-hidden flex gap-4 sm:gap-6 transition-colors duration-300 ${
       isDark ? 'bg-[#100e1b] text-white' : 'bg-[#f4f5fa] text-zinc-900'
     }`}>
-      {/* LEFT FROSTED GLASS SIDEBAR (Expandable / Collapsible) */}
+      {/* LEFT FROSTED GLASS SIDEBAR (Desktop Rail + Mobile Slide-Over Drawer) */}
       <GlassSidebar
         navItems={navItems}
         activeTab={activeTab}
@@ -475,26 +485,38 @@ export default function FluentaApp({
         timeOffList={timeOffList}
         adCampaigns={adCampaigns}
         onOpenUserMenu={() => { setShowUserMenu((prev) => !prev); setShowNotifications(false); }}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
       />
 
       {/* RIGHT MAIN WORKSPACE COLUMN */}
-      <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-4">
+      <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-3 sm:gap-4">
         {/* Compact Top Status & Action Bar */}
-        <header className={`px-4 py-2.5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-4 transition-all ${
+        <header className={`px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4 transition-all ${
           isDark
             ? 'bg-white/[0.03] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_8px_24px_-8px_rgba(0,0,0,0.45)]'
             : 'bg-white/80 border-black/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.08)]'
         }`}>
-          <div className="flex items-center gap-2.5 text-xs font-bold">
-            <span className="relative flex h-2.5 w-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className={`md:hidden p-1.5 rounded-xl border transition-colors ${
+                isDark ? 'bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10' : 'bg-white border-black/10 text-zinc-800'
+              }`}
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
               {backendOnline && (
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               )}
               <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${backendOnline ? 'bg-emerald-400' : 'bg-amber-400'}`} />
             </span>
-            <span className="text-zinc-400 font-semibold">Workspace</span>
-            <span className="opacity-30">/</span>
-            <span className={`font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-zinc-950'}`}>{activeTab}</span>
+            <span className="text-zinc-400 font-semibold hidden sm:inline">Workspace</span>
+            <span className="opacity-30 hidden sm:inline">/</span>
+            <span className={`font-extrabold tracking-tight truncate ${isDark ? 'text-white' : 'text-zinc-950'}`}>{activeTab}</span>
           </div>
 
           {/* Right Controls Pill (Theme Templates + Search + Bell + Profile) */}
@@ -1177,6 +1199,7 @@ export default function FluentaApp({
                   return (
                     <div 
                       key={col} 
+                      data-task-col={col}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.dataTransfer.dropEffect = 'move';
@@ -1197,7 +1220,7 @@ export default function FluentaApp({
                         setDraggedTaskId(null);
                         setDragOverCol(null);
                       }}
-                      className={`relative p-5 rounded-3xl border space-y-4 min-h-[500px] overflow-hidden transition-all ${
+                      className={`relative p-4 sm:p-5 rounded-3xl border space-y-3 sm:space-y-4 min-h-[120px] lg:min-h-[500px] overflow-hidden transition-all ${
                         isDropTarget
                           ? isDark
                             ? 'bg-indigo-500/[0.08] border-indigo-400/50 ring-2 ring-indigo-500/40'
@@ -1219,9 +1242,9 @@ export default function FluentaApp({
                         </span>
                       </div>
 
-                      <div className="space-y-3 min-h-[420px]">
+                      <div className="space-y-3 min-h-[64px] lg:min-h-[420px]">
                         {colTasks.length === 0 && (
-                          <div className={`h-28 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+                          <div className={`h-16 lg:h-28 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
                             isDropTarget
                               ? 'border-indigo-400 text-indigo-400 bg-indigo-500/5'
                               : isDark
@@ -1255,7 +1278,25 @@ export default function FluentaApp({
                               setDraggedTaskId(null);
                               setDragOverCol(null);
                             }}
-                            className={`group relative rounded-2xl border transition-all duration-200 overflow-hidden cursor-grab active:cursor-grabbing ${
+                            onTouchStart={() => {
+                              setDraggedTaskId(t.id);
+                            }}
+                            onTouchMove={(e) => {
+                              const touch = e.touches?.[0];
+                              if (!touch) return;
+                              const el = document.elementFromPoint(touch.clientX, touch.clientY);
+                              const colEl = el?.closest?.('[data-task-col]');
+                              const targetCol = colEl?.getAttribute?.('data-task-col') || null;
+                              if (targetCol !== dragOverCol) setDragOverCol(targetCol);
+                            }}
+                            onTouchEnd={() => {
+                              if (dragOverCol && dragOverCol !== t.column && onUpdateTaskColumn) {
+                                onUpdateTaskColumn(t.id, dragOverCol);
+                              }
+                              setDraggedTaskId(null);
+                              setDragOverCol(null);
+                            }}
+                            className={`group relative rounded-2xl border transition-all duration-200 overflow-hidden cursor-grab active:cursor-grabbing touch-pan-y ${
                               String(draggedTaskId) === String(t.id)
                                 ? 'opacity-50 scale-[0.98] ring-2 ring-indigo-500/50'
                                 : 'hover:-translate-y-0.5 hover:border-indigo-500/40 hover:shadow-lg hover:shadow-black/20'
@@ -1267,11 +1308,18 @@ export default function FluentaApp({
                           >
                             <div className={`absolute left-0 top-3 bottom-3 w-[3px] rounded-r-full ${colTheme.accent}`} />
 
-                            {/* Compact Task Dropdown Header */}
-                            <button
-                              type="button"
+                            {/* Compact Task Dropdown Header (div role="button" so HTML5 drag works smoothly) */}
+                            <div
+                              role="button"
+                              tabIndex={0}
                               onClick={() => setExpandedTaskId(isTaskOpen ? null : t.id)}
-                              className="w-full p-4 pl-5 flex items-start justify-between gap-3 text-left hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setExpandedTaskId(isTaskOpen ? null : t.id);
+                                }
+                              }}
+                              className="w-full p-4 pl-5 flex items-start justify-between gap-3 text-left hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors select-none"
                             >
                               <div className="min-w-0 flex-1 space-y-2">
                                 <h3 className="font-bold text-[13px] leading-snug tracking-tight truncate group-hover:text-indigo-400 transition-colors">
@@ -1312,7 +1360,7 @@ export default function FluentaApp({
                                   </span>
                                 )}
                               </div>
-                            </button>
+                            </div>
 
                             {/* Expanded Task Dropdown Details */}
                             {isTaskOpen && (
@@ -2031,6 +2079,23 @@ export default function FluentaApp({
         )}
 
         {/* =================================================== */}
+        {/* VIEW: TECH DEVELOPMENT TRACKER                      */}
+        {/* =================================================== */}
+        {activeTab === 'Dev Tracker' && (effectiveHasPerm('view_dev_tracker') || currentUser?.role === 'ADMIN') && (
+          <DevTrackerView
+            devProjects={devProjects}
+            members={members}
+            canManage={effectiveHasPerm('manage_dev_tracker') || currentUser?.role === 'ADMIN'}
+            isDark={isDark}
+            searchQuery={searchQuery}
+            onCreateProject={onCreateDevProject}
+            onUpdateProject={onUpdateDevProject}
+            onAddUpdate={onAddDevProjectUpdate}
+            onDeleteProject={onDeleteDevProject}
+          />
+        )}
+
+        {/* =================================================== */}
         {/* VIEW: SALARY & PAYROLL (ADMIN ONLY)                 */}
         {/* =================================================== */}
         {activeTab === 'Salary' && currentUser?.role === 'ADMIN' && (
@@ -2111,7 +2176,8 @@ export default function FluentaApp({
                 </div>
               ) : (
                 <>
-                  <table className="w-full text-left text-xs">
+                  <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[700px]">
                     <thead>
                       <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
                         <th className="py-4 px-6">Actor</th>
@@ -2141,6 +2207,7 @@ export default function FluentaApp({
                         ))}
                     </tbody>
                   </table>
+                  </div>
                   <PaginationBar
                     page={auditPage}
                     totalPages={auditPaged.totalPages}
@@ -2160,6 +2227,43 @@ export default function FluentaApp({
           </div>
         )}
         </div>
+
+        {/* Mobile Bottom Quick Navigation Bar */}
+        <nav className={`md:hidden shrink-0 px-2 py-1.5 rounded-2xl border backdrop-blur-xl flex items-center justify-around gap-1 ${
+          isDark
+            ? 'bg-[#171625]/95 border-white/10 text-zinc-400'
+            : 'bg-white/95 border-black/10 text-zinc-600 shadow-lg'
+        }`}>
+          {navItems.slice(0, 4).map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex-1 py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold transition-colors ${
+                  isActive
+                    ? isDark
+                      ? 'bg-indigo-500/20 text-indigo-300'
+                      : 'bg-indigo-50 text-indigo-600'
+                    : 'hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="truncate max-w-[64px]">{item.id}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            className="flex-1 py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold hover:text-white"
+          >
+            <Menu className="w-4 h-4" />
+            <span>More</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

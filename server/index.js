@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dbType, initDatabase, queryAll, queryOne, execute, logAudit } from './db.js';
 import { signToken, sanitizeUser, requireAuth, requireRole, requirePermission } from './auth.js';
 import { addSseClient, broadcastEvent } from './events.js';
+import { isEmailConfigured, sendTaskDueReminderEmail } from './mailer.js';
 import { ALL_PERMISSIONS, ROLE_PRESETS, parseWorkRoles, getCombinedPermissionsForRoles } from '../src/constants/permissions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -97,17 +98,33 @@ async function getAllMembersWithTasks() {
   });
 }
 
+function parseTaskAssignees(t) {
+  let list = [];
+  try {
+    list = t.assignees_json ? JSON.parse(t.assignees_json) : [];
+    if (!Array.isArray(list)) list = [];
+  } catch {
+    list = [];
+  }
+  if (list.length === 0 && t.assignee) {
+    list = String(t.assignee).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return list;
+}
+
 async function formatTask(t) {
   const chats = await queryAll(
     `SELECT sender, text, time FROM task_chats WHERE task_id = ? ORDER BY id ASC`,
     [t.id]
   );
+  const assignees = parseTaskAssignees(t);
 
   return {
     id: t.id,
     code: t.code,
     title: t.title,
-    assignee: t.assignee,
+    assignee: assignees.join(', ') || t.assignee,
+    assignees,
     assigneeId: t.assignee_id,
     column: t.column_name,
     priority: t.priority,
@@ -124,6 +141,7 @@ async function formatTask(t) {
     rawAssetUrl: t.raw_asset_url,
     finalOutputUrl: t.final_output_url,
     adminNotes: t.admin_notes,
+    dueReminderSentAt: t.due_reminder_sent_at || '',
     chats
   };
 }
@@ -136,29 +154,34 @@ async function getAllTasksFormatted() {
     if (!chatMap.has(c.task_id)) chatMap.set(c.task_id, []);
     chatMap.get(c.task_id).push({ sender: c.sender, text: c.text, time: c.time });
   }
-  return rows.map((t) => ({
-    id: t.id,
-    code: t.code,
-    title: t.title,
-    assignee: t.assignee,
-    assigneeId: t.assignee_id,
-    column: t.column_name,
-    priority: t.priority,
-    category: t.category,
-    platform: t.platform,
-    type: t.type,
-    scheduledDate: t.scheduled_date,
-    scheduledTime: t.scheduled_time,
-    startDate: t.start_date || '',
-    endDate: t.end_date || t.scheduled_date || '',
-    editStatus: t.edit_status,
-    reviewStatus: t.review_status,
-    statusBadge: t.status_badge,
-    rawAssetUrl: t.raw_asset_url,
-    finalOutputUrl: t.final_output_url,
-    adminNotes: t.admin_notes,
-    chats: chatMap.get(t.id) || []
-  }));
+  return rows.map((t) => {
+    const assignees = parseTaskAssignees(t);
+    return {
+      id: t.id,
+      code: t.code,
+      title: t.title,
+      assignee: assignees.join(', ') || t.assignee,
+      assignees,
+      assigneeId: t.assignee_id,
+      column: t.column_name,
+      priority: t.priority,
+      category: t.category,
+      platform: t.platform,
+      type: t.type,
+      scheduledDate: t.scheduled_date,
+      scheduledTime: t.scheduled_time,
+      startDate: t.start_date || '',
+      endDate: t.end_date || t.scheduled_date || '',
+      editStatus: t.edit_status,
+      reviewStatus: t.review_status,
+      statusBadge: t.status_badge,
+      rawAssetUrl: t.raw_asset_url,
+      finalOutputUrl: t.final_output_url,
+      adminNotes: t.admin_notes,
+      dueReminderSentAt: t.due_reminder_sent_at || '',
+      chats: chatMap.get(t.id) || []
+    };
+  });
 }
 
 function formatCalendarEvent(e) {
@@ -270,6 +293,154 @@ function formatPost(p) {
   };
 }
 
+function getIstNowParts() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hour12: false
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+  const todayIst = `${parts.year}-${parts.month}-${parts.day}`;
+  const hour = Number(parts.hour === '24' ? 0 : parts.hour);
+  const yObj = new Date(`${todayIst}T12:00:00Z`);
+  yObj.setUTCDate(yObj.getUTCDate() - 1);
+  const yesterdayIst = yObj.toISOString().slice(0, 10);
+  return { todayIst, yesterdayIst, hour };
+}
+
+let lastRolloverCheckMs = 0;
+async function syncDailyAttendanceRollover(force = false) {
+  const nowMs = Date.now();
+  if (!force && nowMs - lastRolloverCheckMs < 60_000) return;
+  lastRolloverCheckMs = nowMs;
+
+  const { todayIst, yesterdayIst, hour } = getIstNowParts();
+  // At 3:00 AM IST or later, auto-punch-out any open shifts from yesterday or earlier.
+  // Before 3:00 AM IST, only auto-punch-out shifts strictly older than yesterday.
+  const cutoffDate = hour >= 3 ? todayIst : yesterdayIst;
+  const nowIso = new Date().toISOString();
+
+  await execute(
+    `UPDATE attendance_logs
+     SET check_out = '03:00 AM (Auto)', updated_by = 'System (3 AM Auto)', updated_at = ?
+     WHERE status = 'PRESENT'
+       AND date < ?
+       AND (check_out IS NULL OR check_out = '' OR check_out = '-')`,
+    [nowIso, cutoffDate]
+  );
+
+  // Reset live attendance summary rows for the new day once past 3:00 AM IST (or older than yesterday)
+  await execute(
+    `UPDATE attendance
+     SET status = 'ABSENT', check_in = '-', check_out = '-', date = ?, updated_at = ?
+     WHERE date IS NOT NULL AND date != '' AND date < ?`,
+    [todayIst, nowIso, cutoffDate]
+  );
+}
+
+function normalizeToIsoDate(str) {
+  if (!str) return '';
+  const clean = String(str).trim();
+  const ymd = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (ymd) return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+  const dmy = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  return '';
+}
+
+let lastReminderCheckMs = 0;
+async function checkAndSendDueTaskReminders(force = false) {
+  const nowMs = Date.now();
+  if (!force && nowMs - lastReminderCheckMs < 5 * 60_000) return { checked: false };
+  lastReminderCheckMs = nowMs;
+
+  if (!isEmailConfigured()) return { checked: true, skipped: 'Email provider not configured' };
+
+  const { todayIst } = getIstNowParts();
+  const tObj = new Date(`${todayIst}T12:00:00Z`);
+  tObj.setUTCDate(tObj.getUTCDate() + 1);
+  const tomorrowIst = tObj.toISOString().slice(0, 10);
+
+  const [pendingTasks, allUsers] = await Promise.all([
+    queryAll("SELECT * FROM tasks WHERE column_name != 'COMPLETED' AND (due_reminder_sent_at IS NULL OR due_reminder_sent_at = '')"),
+    queryAll('SELECT name, email, allowed_google_email FROM users')
+  ]);
+
+  const userEmailMap = new Map();
+  for (const u of allUsers) {
+    const email = u.allowed_google_email || u.email;
+    if (u.name && email) userEmailMap.set(u.name.trim().toLowerCase(), email);
+  }
+
+  let sentCount = 0;
+  for (const t of pendingTasks) {
+    const rawDue = t.end_date || t.scheduled_date;
+    const dueIso = normalizeToIsoDate(rawDue);
+    if (dueIso !== tomorrowIst) continue;
+
+    const assignees = parseTaskAssignees(t);
+    const toEmails = Array.from(
+      new Set(
+        assignees
+          .map((name) => userEmailMap.get(name.toLowerCase()))
+          .filter(Boolean)
+      )
+    );
+    if (process.env.REMINDER_CC_EMAIL) {
+      toEmails.push(process.env.REMINDER_CC_EMAIL);
+    }
+    if (toEmails.length === 0) continue;
+
+    const doneParts = [
+      `Stage: ${t.column_name}`,
+      t.edit_status ? `Edit: ${t.edit_status}` : '',
+      t.review_status ? `Review: ${t.review_status}` : '',
+      t.final_output_url ? `Final Output uploaded (${t.final_output_url})` : 'Final output not uploaded yet'
+    ].filter(Boolean);
+
+    try {
+      const result = await sendTaskDueReminderEmail({
+        toEmails,
+        task: {
+          title: t.title,
+          code: t.code,
+          assignee: assignees.join(', ') || t.assignee,
+          assignees,
+          adminNotes: t.admin_notes
+        },
+        doneSummary: doneParts.join(' • '),
+        dueDate: rawDue
+      });
+      if (result.sent) {
+        const nowIso = new Date().toISOString();
+        await execute('UPDATE tasks SET due_reminder_sent_at = ? WHERE id = ?', [nowIso, t.id]);
+        await logAudit({
+          actor: { id: 'system', name: 'System Mailer', role: 'SYSTEM' },
+          action: 'TASK_DUE_REMINDER_SENT',
+          entityType: 'TASK',
+          entityId: t.id,
+          details: `1-day reminder emailed to ${toEmails.join(', ')} for ${t.code} (${t.title})`
+        });
+        sentCount += 1;
+      }
+    } catch (err) {
+      console.error(`Failed to send due reminder for task ${t.id}:`, err.message);
+    }
+  }
+  return { checked: true, tomorrowIst, sentCount };
+}
+
+if (!process.env.VERCEL) {
+  setInterval(() => {
+    syncDailyAttendanceRollover().catch(() => {});
+    checkAndSendDueTaskReminders().catch(() => {});
+  }, 15 * 60 * 1000);
+}
+
 function getCurrentMonthKey() {
   const now = new Date();
   const y = now.getFullYear();
@@ -336,6 +507,51 @@ async function getSalariesForMonth(monthKey = getCurrentMonthKey()) {
   });
 
   return merged;
+}
+
+function formatDevProject(d) {
+  let milestones = [];
+  try {
+    milestones = d.milestones_json ? JSON.parse(d.milestones_json) : [];
+    if (!Array.isArray(milestones)) milestones = [];
+  } catch {
+    milestones = [];
+  }
+  let assignees = [];
+  try {
+    assignees = d.assignees_json ? JSON.parse(d.assignees_json) : [];
+    if (!Array.isArray(assignees)) assignees = [];
+  } catch {
+    assignees = [];
+  }
+  if (assignees.length === 0 && d.lead_dev) {
+    assignees = String(d.lead_dev).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  let dailyUpdates = [];
+  try {
+    dailyUpdates = d.daily_updates_json ? JSON.parse(d.daily_updates_json) : [];
+    if (!Array.isArray(dailyUpdates)) dailyUpdates = [];
+  } catch {
+    dailyUpdates = [];
+  }
+  return {
+    id: d.id,
+    brand: d.brand,
+    projectName: d.project_name,
+    stage: d.stage || 'IN DEV',
+    health: d.health || 'ON TRACK',
+    progress: Number(d.progress || 0),
+    techStack: d.tech_stack || '',
+    leadDev: d.lead_dev || '',
+    assignees,
+    targetDate: d.target_date || '',
+    repoUrl: d.repo_url || '',
+    liveUrl: d.live_url || '',
+    blockers: d.blockers || '',
+    milestones,
+    dailyUpdates,
+    updatedAt: d.updated_at || ''
+  };
 }
 
 function formatTimeOff(to) {
@@ -734,7 +950,9 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const canReviewTimeOff = req.user.role === 'ADMIN' || req.user.permissions?.includes('approve_timeoff');
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const isAdmin = req.user.role === 'ADMIN';
-  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries] = await Promise.all([
+  await syncDailyAttendanceRollover();
+  checkAndSendDueTaskReminders().catch(() => {});
+  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries, devProjectRows] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
@@ -756,7 +974,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     queryAll('SELECT * FROM ad_daily_logs ORDER BY date ASC, id ASC'),
     queryAll('SELECT * FROM ad_funnel_rows ORDER BY id ASC'),
     queryAll('SELECT * FROM app_acquisition_logs ORDER BY date ASC, id ASC'),
-    isAdmin ? getSalariesForMonth(getCurrentMonthKey()) : Promise.resolve([])
+    isAdmin ? getSalariesForMonth(getCurrentMonthKey()) : Promise.resolve([]),
+    queryAll('SELECT * FROM dev_projects ORDER BY updated_at DESC, id ASC')
   ]);
 
   res.json({
@@ -775,7 +994,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
       department: l.department,
       date: l.date,
       status: l.status,
-      checkIn: l.check_in
+      checkIn: l.check_in || '-',
+      checkOut: l.check_out || '-'
     })),
     auditLogs,
     calendarEvents: eventRows.map(formatCalendarEvent),
@@ -783,7 +1003,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     adDailyLogs: dailyRows.map(formatDailyLog),
     adFunnelRows: funnelRows.map(formatFunnelRow),
     appAcquisitionLogs: acqRows.map(formatAcquisitionRow),
-    salaries
+    salaries,
+    devProjects: devProjectRows.map(formatDevProject)
   });
 });
 
@@ -862,24 +1083,31 @@ app.get('/api/tasks', requireAuth, async (_req, res) => {
 
 app.post('/api/tasks', requireAuth, requirePermission('manage_tasks'), async (req, res) => {
   const b = req.body || {};
-  if (!b.title || !b.assignee) {
-    return res.status(400).json({ error: 'Title and assignee are required' });
+  const assigneesList = Array.isArray(b.assignees)
+    ? b.assignees.map((s) => String(s).trim()).filter(Boolean)
+    : b.assignee
+    ? String(b.assignee).split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+  const primaryAssignee = assigneesList.join(', ') || b.assignee || '';
+  if (!b.title || !primaryAssignee) {
+    return res.status(400).json({ error: 'Title and at least one assignee are required' });
   }
   const id = b.id || `SYN-T${Date.now()}`;
   const code = b.code || `SYN${Math.floor(100 + Math.random() * 900)}`;
   const column = b.column || 'PENDING';
   const statusBadge = b.statusBadge || (column === 'COMPLETED' ? 'COMPLETE' : column === 'WORKING' ? 'IN PROGRESS' : 'PENDING');
 
-  const assigneeUser = await queryOne('SELECT id FROM users WHERE lower(name) = lower(?)', [b.assignee]);
+  const firstAssignee = assigneesList[0] || primaryAssignee;
+  const assigneeUser = await queryOne('SELECT id FROM users WHERE lower(name) = lower(?)', [firstAssignee]);
 
   await execute(
     `INSERT INTO tasks (
-      id, code, title, assignee, assignee_id, column_name, priority, category, platform, type,
+      id, code, title, assignee, assignee_id, assignees_json, column_name, priority, category, platform, type,
       scheduled_date, scheduled_time, start_date, end_date, edit_status, review_status, status_badge,
       raw_asset_url, final_output_url, admin_notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      id, code, b.title, b.assignee, assigneeUser?.id || null,
+      id, code, b.title, primaryAssignee, assigneeUser?.id || null, JSON.stringify(assigneesList),
       column, b.priority || 'MEDIUM', b.category || 'GENERAL', b.platform || 'INSTAGRAM', b.type || 'REEL',
       b.scheduledDate || b.endDate || '', b.scheduledTime || 'TBA',
       b.startDate || '', b.endDate || b.scheduledDate || '',
@@ -888,7 +1116,7 @@ app.post('/api/tasks', requireAuth, requirePermission('manage_tasks'), async (re
     ]
   );
 
-  await logAudit({ actor: req.user, action: 'TASK_CREATED', entityType: 'TASK', entityId: id, details: `${code}: ${b.title} -> ${b.assignee}` });
+  await logAudit({ actor: req.user, action: 'TASK_CREATED', entityType: 'TASK', entityId: id, details: `${code}: ${b.title} -> ${primaryAssignee}` });
   broadcastEvent('data_changed', { entity: 'tasks' });
 
   const row = await queryOne('SELECT * FROM tasks WHERE id = ?', [id]);
@@ -904,15 +1132,26 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
   const column = b.column ?? existing.column_name;
   const statusBadge = b.statusBadge ?? (column === 'COMPLETED' ? 'COMPLETE' : column === 'WORKING' ? 'IN PROGRESS' : 'PENDING');
 
+  const existingAssignees = parseTaskAssignees(existing);
+  const nextAssignees = Array.isArray(b.assignees)
+    ? b.assignees.map((s) => String(s).trim()).filter(Boolean)
+    : b.assignee !== undefined
+    ? String(b.assignee).split(',').map((s) => s.trim()).filter(Boolean)
+    : existingAssignees;
+  const nextAssigneeStr = nextAssignees.join(', ') || b.assignee || existing.assignee;
+  const nextEndDate = b.endDate ?? b.scheduledDate ?? existing.end_date;
+  const resetReminder = nextEndDate !== existing.end_date ? '' : (existing.due_reminder_sent_at || '');
+
   await execute(
     `UPDATE tasks SET
-      title = ?, assignee = ?, column_name = ?, priority = ?, category = ?, platform = ?, type = ?,
+      title = ?, assignee = ?, assignees_json = ?, column_name = ?, priority = ?, category = ?, platform = ?, type = ?,
       scheduled_date = ?, scheduled_time = ?, start_date = ?, end_date = ?, edit_status = ?, review_status = ?, status_badge = ?,
-      raw_asset_url = ?, final_output_url = ?, admin_notes = ?, updated_at = ?
+      raw_asset_url = ?, final_output_url = ?, admin_notes = ?, due_reminder_sent_at = ?, updated_at = ?
     WHERE id = ?`,
     [
       b.title ?? existing.title,
-      b.assignee ?? existing.assignee,
+      nextAssigneeStr,
+      JSON.stringify(nextAssignees),
       column,
       b.priority ?? existing.priority,
       b.category ?? existing.category,
@@ -921,13 +1160,14 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
       b.scheduledDate ?? b.endDate ?? existing.scheduled_date,
       b.scheduledTime ?? existing.scheduled_time,
       b.startDate ?? existing.start_date,
-      b.endDate ?? b.scheduledDate ?? existing.end_date,
+      nextEndDate,
       b.editStatus ?? existing.edit_status,
       b.reviewStatus ?? existing.review_status,
       statusBadge,
       b.rawAssetUrl ?? existing.raw_asset_url,
       b.finalOutputUrl ?? existing.final_output_url,
       b.adminNotes ?? existing.admin_notes,
+      resetReminder,
       new Date().toISOString(),
       id
     ]
@@ -938,6 +1178,11 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
 
   const updated = await queryOne('SELECT * FROM tasks WHERE id = ?', [id]);
   res.json(await formatTask(updated));
+});
+
+app.get('/api/cron/task-reminders', requireAuth, requireRole('ADMIN'), async (_req, res) => {
+  const result = await checkAndSendDueTaskReminders(true);
+  res.json(result);
 });
 
 app.patch('/api/tasks/:id/column', requireAuth, async (req, res) => {
@@ -1388,6 +1633,8 @@ app.delete('/api/clients/:id', requireAuth, requirePermission('manage_brandsync'
 // ATTENDANCE HQ
 // ===================================================
 app.get('/api/attendance', requireAuth, async (req, res) => {
+  await syncDailyAttendanceRollover();
+  checkAndSendDueTaskReminders().catch(() => {});
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const rows = canManageAttendance
     ? await queryAll('SELECT * FROM attendance ORDER BY id ASC')
@@ -1421,18 +1668,28 @@ app.patch('/api/attendance/:id/status', requireAuth, requirePermission('manage_a
 });
 
 app.post('/api/attendance/mark', requireAuth, async (req, res) => {
+  await syncDailyAttendanceRollover();
+  checkAndSendDueTaskReminders().catch(() => {});
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
-  const { attendanceId, name, department = '', date, status } = req.body || {};
-  if (!name || !date || !['PRESENT', 'ON LEAVE', 'ABSENT'].includes(status)) {
+  const { attendanceId, name, department = '', date, status, action } = req.body || {};
+  const isPunchOut = action === 'PUNCH_OUT';
+  const isPunchIn = action === 'PUNCH_IN';
+  const resolvedStatus = isPunchIn || isPunchOut ? 'PRESENT' : status;
+
+  if (!name || !date || !['PRESENT', 'ON LEAVE', 'ABSENT'].includes(resolvedStatus)) {
     return res.status(400).json({ error: 'Name, valid date, and status are required' });
   }
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const { todayIst, hour: istHour } = getIstNowParts();
+  const todayIso = todayIst;
   if (!canManageAttendance) {
     if (name.trim().toLowerCase() !== String(req.user.name || '').trim().toLowerCase()) {
       return res.status(403).json({ error: 'Employees and interns can only mark their own attendance' });
     }
     if (date !== todayIso) {
       return res.status(403).json({ error: 'Only Admin or higher authority can edit past/other dates attendance' });
+    }
+    if (isPunchIn && istHour < 8) {
+      return res.status(403).json({ error: 'Punch In opens at 8:00 AM.' });
     }
     const approvedLeave = await queryOne(
       `SELECT id FROM time_off
@@ -1454,38 +1711,52 @@ app.post('/api/attendance/mark', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Sunday is a non-working day. Attendance is Monday to Saturday.' });
   }
 
-  const checkIn = status === 'PRESENT'
-    ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '-';
+  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const nowIso = new Date().toISOString();
   const existingLog = await queryOne(
     'SELECT * FROM attendance_logs WHERE lower(member_name) = lower(?) AND date = ?',
     [name.trim(), date]
   );
 
+  let checkIn = '-';
+  let checkOut = '-';
+  if (isPunchOut) {
+    checkIn = existingLog?.check_in && existingLog.check_in !== '-' ? existingLog.check_in : nowTime;
+    checkOut = nowTime;
+  } else if (resolvedStatus === 'PRESENT') {
+    checkIn = !isPunchIn && existingLog?.check_in && existingLog.check_in !== '-' ? existingLog.check_in : nowTime;
+    checkOut = isPunchIn ? '-' : (existingLog?.check_out || '-');
+  }
+
   if (existingLog) {
     await execute(
-      `UPDATE attendance_logs SET status = ?, check_in = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
-      [status, checkIn, req.user.name, nowIso, existingLog.id]
+      `UPDATE attendance_logs SET status = ?, check_in = ?, check_out = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
+      [resolvedStatus, checkIn, checkOut, req.user.name, nowIso, existingLog.id]
     );
   } else {
     await execute(
-      `INSERT INTO attendance_logs (id, attendance_id, member_name, department, date, status, check_in, updated_by, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [`al-${Date.now()}-${Math.floor(Math.random() * 1000)}`, attendanceId || name.trim(), name.trim(), department, date, status, checkIn, req.user.name, nowIso]
+      `INSERT INTO attendance_logs (id, attendance_id, member_name, department, date, status, check_in, check_out, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [`al-${Date.now()}-${Math.floor(Math.random() * 1000)}`, attendanceId || name.trim(), name.trim(), department, date, resolvedStatus, checkIn, checkOut, req.user.name, nowIso]
     );
   }
 
   if (date === todayIso && attendanceId) {
     await execute(
-      `UPDATE attendance SET status = ?, check_in = ?, date = ?, updated_at = ? WHERE id = ?`,
-      [status, checkIn, date, nowIso, attendanceId]
+      `UPDATE attendance SET status = ?, check_in = ?, check_out = ?, date = ?, updated_at = ? WHERE id = ?`,
+      [resolvedStatus, checkIn, checkOut, date, nowIso, attendanceId]
     );
   }
 
-  await logAudit({ actor: req.user, action: 'ATTENDANCE_MARKED', entityType: 'ATTENDANCE', entityId: name, details: `${name} -> ${status} (${date})` });
+  const auditAction = isPunchOut ? 'ATTENDANCE_PUNCH_OUT' : isPunchIn ? 'ATTENDANCE_PUNCH_IN' : 'ATTENDANCE_MARKED';
+  const auditDetail = isPunchOut
+    ? `${name} punched out at ${checkOut} (${date})`
+    : isPunchIn
+    ? `${name} punched in at ${checkIn} (${date})`
+    : `${name} -> ${resolvedStatus} (${date})`;
+  await logAudit({ actor: req.user, action: auditAction, entityType: 'ATTENDANCE', entityId: name, details: auditDetail });
   broadcastEvent('data_changed', { entity: 'attendance' });
-  res.json({ ok: true, name, date, status, checkIn });
+  res.json({ ok: true, name, date, status: resolvedStatus, checkIn, checkOut });
 });
 
 // ===================================================
@@ -1507,6 +1778,192 @@ app.get('/api/audit-logs', requireAuth, requirePermission('view_audit'), async (
     queryAll(`SELECT * FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`, [...params, limit, offset])
   ]);
   return res.json(buildPaginatedResponse(rows, countRow?.cnt, page, limit));
+});
+
+// ===================================================
+// TECH DEVELOPMENT TRACKER
+// ===================================================
+app.get('/api/dev-projects', requireAuth, async (_req, res) => {
+  const rows = await queryAll('SELECT * FROM dev_projects ORDER BY updated_at DESC, id ASC');
+  res.json(rows.map(formatDevProject));
+});
+
+app.post('/api/dev-projects', requireAuth, requirePermission('manage_dev_tracker'), async (req, res) => {
+  const b = req.body || {};
+  if (!b.brand || !b.projectName) {
+    return res.status(400).json({ error: 'Brand and project name are required' });
+  }
+  const id = b.id || `dev-${Date.now()}`;
+  const milestones = Array.isArray(b.milestones) ? b.milestones : [];
+  const assignees = Array.isArray(b.assignees)
+    ? b.assignees.map((s) => String(s).trim()).filter(Boolean)
+    : b.leadDev
+    ? String(b.leadDev).split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+  const dailyUpdates = Array.isArray(b.dailyUpdates) ? b.dailyUpdates : [];
+  const progress = milestones.length > 0
+    ? Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100)
+    : Math.min(100, Math.max(0, Number(b.progress || 0)));
+
+  await execute(
+    `INSERT INTO dev_projects (id, brand, project_name, stage, health, progress, tech_stack, lead_dev, target_date, repo_url, live_url, blockers, milestones_json, assignees_json, daily_updates_json, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      String(b.brand).trim(),
+      String(b.projectName).trim(),
+      b.stage || 'PLANNING',
+      b.health || 'ON TRACK',
+      progress,
+      b.techStack || '',
+      assignees.join(', ') || b.leadDev || '',
+      b.targetDate || '',
+      b.repoUrl || '',
+      b.liveUrl || '',
+      b.blockers || '',
+      JSON.stringify(milestones),
+      JSON.stringify(assignees),
+      JSON.stringify(dailyUpdates),
+      new Date().toISOString()
+    ]
+  );
+
+  await logAudit({ actor: req.user, action: 'DEV_PROJECT_CREATED', entityType: 'DEV_PROJECT', entityId: id, details: `${b.brand}: ${b.projectName}` });
+  broadcastEvent('data_changed', { entity: 'devProjects' });
+
+  const created = await queryOne('SELECT * FROM dev_projects WHERE id = ?', [id]);
+  res.status(201).json(formatDevProject(created));
+});
+
+app.patch('/api/dev-projects/:id', requireAuth, requirePermission('manage_dev_tracker'), async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM dev_projects WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Development project not found' });
+
+  const b = req.body || {};
+  let nextMilestones = [];
+  try {
+    nextMilestones = existing.milestones_json ? JSON.parse(existing.milestones_json) : [];
+  } catch {
+    nextMilestones = [];
+  }
+  if (Array.isArray(b.milestones)) {
+    nextMilestones = b.milestones;
+  }
+
+  let nextAssignees = [];
+  try {
+    nextAssignees = existing.assignees_json ? JSON.parse(existing.assignees_json) : [];
+  } catch {
+    nextAssignees = [];
+  }
+  if (Array.isArray(b.assignees)) {
+    nextAssignees = b.assignees.map((s) => String(s).trim()).filter(Boolean);
+  }
+
+  let nextUpdates = [];
+  try {
+    nextUpdates = existing.daily_updates_json ? JSON.parse(existing.daily_updates_json) : [];
+  } catch {
+    nextUpdates = [];
+  }
+  if (Array.isArray(b.dailyUpdates)) {
+    nextUpdates = b.dailyUpdates;
+  }
+
+  const nextProgress = b.progress !== undefined
+    ? Math.min(100, Math.max(0, Number(b.progress)))
+    : nextMilestones.length > 0
+    ? Math.round((nextMilestones.filter((m) => m.done).length / nextMilestones.length) * 100)
+    : Number(existing.progress || 0);
+
+  await execute(
+    `UPDATE dev_projects SET
+      brand = ?, project_name = ?, stage = ?, health = ?, progress = ?,
+      tech_stack = ?, lead_dev = ?, target_date = ?, repo_url = ?, live_url = ?,
+      blockers = ?, milestones_json = ?, assignees_json = ?, daily_updates_json = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      b.brand !== undefined ? b.brand : existing.brand,
+      b.projectName !== undefined ? b.projectName : existing.project_name,
+      b.stage !== undefined ? b.stage : existing.stage,
+      b.health !== undefined ? b.health : existing.health,
+      nextProgress,
+      b.techStack !== undefined ? b.techStack : existing.tech_stack,
+      Array.isArray(b.assignees) ? nextAssignees.join(', ') : (b.leadDev !== undefined ? b.leadDev : existing.lead_dev),
+      b.targetDate !== undefined ? b.targetDate : existing.target_date,
+      b.repoUrl !== undefined ? b.repoUrl : existing.repo_url,
+      b.liveUrl !== undefined ? b.liveUrl : existing.live_url,
+      b.blockers !== undefined ? b.blockers : existing.blockers,
+      JSON.stringify(nextMilestones),
+      JSON.stringify(nextAssignees),
+      JSON.stringify(nextUpdates),
+      new Date().toISOString(),
+      id
+    ]
+  );
+
+  await logAudit({ actor: req.user, action: 'DEV_PROJECT_UPDATED', entityType: 'DEV_PROJECT', entityId: id, details: `${b.brand || existing.brand}: ${nextProgress}% (${b.stage || existing.stage})` });
+  broadcastEvent('data_changed', { entity: 'devProjects' });
+
+  const updated = await queryOne('SELECT * FROM dev_projects WHERE id = ?', [id]);
+  res.json(formatDevProject(updated));
+});
+
+app.post('/api/dev-projects/:id/updates', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const { note, date } = req.body || {};
+  const cleanNote = String(note || '').trim();
+  if (!cleanNote) return res.status(400).json({ error: 'Update note is required' });
+
+  const existing = await queryOne('SELECT * FROM dev_projects WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Development project not found' });
+
+  let updates = [];
+  try {
+    updates = existing.daily_updates_json ? JSON.parse(existing.daily_updates_json) : [];
+    if (!Array.isArray(updates)) updates = [];
+  } catch {
+    updates = [];
+  }
+
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  const entry = {
+    id: `du-${Date.now()}`,
+    date: date || `${dd}-${mm}-${yyyy}`,
+    author: req.user.name,
+    note: cleanNote,
+    createdAt: now.toISOString()
+  };
+  const nextUpdates = [entry, ...updates];
+
+  await execute(
+    `UPDATE dev_projects SET daily_updates_json = ?, updated_at = ? WHERE id = ?`,
+    [JSON.stringify(nextUpdates), now.toISOString(), id]
+  );
+
+  await logAudit({
+    actor: req.user,
+    action: 'DEV_DAILY_UPDATE',
+    entityType: 'DEV_PROJECT',
+    entityId: id,
+    details: `${existing.brand} (${existing.project_name}): ${cleanNote}`
+  });
+  broadcastEvent('data_changed', { entity: 'devProjects' });
+
+  const updated = await queryOne('SELECT * FROM dev_projects WHERE id = ?', [id]);
+  res.status(201).json(formatDevProject(updated));
+});
+
+app.delete('/api/dev-projects/:id', requireAuth, requirePermission('manage_dev_tracker'), async (req, res) => {
+  const { id } = req.params;
+  await execute('DELETE FROM dev_projects WHERE id = ?', [id]);
+  await logAudit({ actor: req.user, action: 'DEV_PROJECT_DELETED', entityType: 'DEV_PROJECT', entityId: id, details: `Deleted dev project ${id}` });
+  broadcastEvent('data_changed', { entity: 'devProjects' });
+  res.json({ ok: true });
 });
 
 // ===================================================

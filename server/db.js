@@ -349,6 +349,22 @@ export async function initDatabase() {
       notes TEXT DEFAULT '',
       updated_by TEXT DEFAULT '',
       updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS dev_projects (
+      id TEXT PRIMARY KEY,
+      brand TEXT NOT NULL,
+      project_name TEXT NOT NULL,
+      stage TEXT NOT NULL DEFAULT 'IN DEV',
+      health TEXT NOT NULL DEFAULT 'ON TRACK',
+      progress INTEGER NOT NULL DEFAULT 0,
+      tech_stack TEXT DEFAULT '',
+      lead_dev TEXT DEFAULT '',
+      target_date TEXT DEFAULT '',
+      repo_url TEXT DEFAULT '',
+      live_url TEXT DEFAULT '',
+      blockers TEXT DEFAULT '',
+      milestones_json TEXT DEFAULT '[]',
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`
   ];
 
@@ -363,7 +379,12 @@ export async function initDatabase() {
     `ALTER TABLE calendar_events ADD COLUMN decline_reason TEXT DEFAULT ''`,
     `ALTER TABLE posts ADD COLUMN posted_link TEXT DEFAULT ''`,
     `ALTER TABLE posts ADD COLUMN client_remarks TEXT DEFAULT ''`,
-    `ALTER TABLE posts ADD COLUMN extra_cols_json TEXT DEFAULT '{}'`
+    `ALTER TABLE posts ADD COLUMN extra_cols_json TEXT DEFAULT '{}'`,
+    `ALTER TABLE attendance_logs ADD COLUMN check_out TEXT DEFAULT '-'`,
+    `ALTER TABLE dev_projects ADD COLUMN assignees_json TEXT DEFAULT '[]'`,
+    `ALTER TABLE dev_projects ADD COLUMN daily_updates_json TEXT DEFAULT '[]'`,
+    `ALTER TABLE tasks ADD COLUMN assignees_json TEXT DEFAULT '[]'`,
+    `ALTER TABLE tasks ADD COLUMN due_reminder_sent_at TEXT DEFAULT ''`
   ];
 
   if (isPostgres) {
@@ -388,7 +409,8 @@ export async function initDatabase() {
     backfillUserPermissions(),
     seedCalendarEventsIfEmpty(),
     seedAdCampaignsIfEmpty(),
-    seedAdWorkbookIfEmpty()
+    seedAdWorkbookIfEmpty(),
+    seedDevProjectsIfEmpty()
   ]);
 }
 
@@ -614,6 +636,88 @@ async function seedAdWorkbookIfEmpty() {
         [a.id, a.date, a.allDevices || 0, a.india || 0, a.nepal || 0, a.notes || '', a.loginCount || 0]
       );
     }
+  }
+}
+
+async function seedDevProjectsIfEmpty() {
+  const row = await queryOne('SELECT COUNT(*) AS cnt FROM dev_projects');
+  if (Number(row?.cnt || 0) > 0) return;
+
+  const initialDev = [
+    {
+      id: 'dev-1',
+      brand: 'Bworth',
+      projectName: 'Bworth Mobile App & Backend API',
+      stage: 'QA / TESTING',
+      health: 'ON TRACK',
+      progress: 80,
+      techStack: 'React Native, Node.js, PostgreSQL',
+      leadDev: 'Shash',
+      targetDate: '24-12-2026',
+      repoUrl: 'https://github.com/synchronousbuilddigital',
+      liveUrl: '',
+      blockers: 'Final Play Store release build verification pending.',
+      milestones: [
+        { id: 'm1', label: 'Auth & User Onboarding', done: true },
+        { id: 'm2', label: 'Core Feed & Wallet APIs', done: true },
+        { id: 'm3', label: 'Analytics & Push Notifications', done: true },
+        { id: 'm4', label: 'QA Regression & Bug Fixes', done: true },
+        { id: 'm5', label: 'Production Store Release', done: false }
+      ]
+    },
+    {
+      id: 'dev-2',
+      brand: 'SEEMEE',
+      projectName: 'SEEMEE E-Commerce Storefront & Checkout',
+      stage: 'IN DEV',
+      health: 'ON TRACK',
+      progress: 60,
+      techStack: 'Next.js, Tailwind, Stripe, Postgres',
+      leadDev: 'Vaasu',
+      targetDate: '30-12-2026',
+      repoUrl: 'https://github.com/synchronousbuilddigital',
+      liveUrl: '',
+      blockers: '',
+      milestones: [
+        { id: 'm1', label: 'Catalog & Product Filtering', done: true },
+        { id: 'm2', label: 'Cart & Wishlist State', done: true },
+        { id: 'm3', label: 'Payment Gateway & Webhooks', done: true },
+        { id: 'm4', label: 'Order Tracking Dashboard', done: false },
+        { id: 'm5', label: 'Performance & SEO Audit', done: false }
+      ]
+    },
+    {
+      id: 'dev-3',
+      brand: 'Synchronous',
+      projectName: 'Operations Dashboard & Payroll Engine',
+      stage: 'DEPLOYED',
+      health: 'ON TRACK',
+      progress: 100,
+      techStack: 'React, Vite, Express, Neon Postgres',
+      leadDev: 'Shash',
+      targetDate: '17-12-2026',
+      repoUrl: 'https://github.com/synchronousbuilddigital/Dashboard-Synchronus',
+      liveUrl: 'https://dashboard-synchronus.vercel.app',
+      blockers: '',
+      milestones: [
+        { id: 'm1', label: 'RBAC & Google Auth', done: true },
+        { id: 'm2', label: 'Post Tracker Sheet & Ads Sync', done: true },
+        { id: 'm3', label: 'Attendance Punch In/Out', done: true },
+        { id: 'm4', label: 'Admin Payroll & API Pagination', done: true }
+      ]
+    }
+  ];
+
+  for (const p of initialDev) {
+    await execute(
+      `INSERT INTO dev_projects (id, brand, project_name, stage, health, progress, tech_stack, lead_dev, target_date, repo_url, live_url, blockers, milestones_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        p.id, p.brand, p.projectName, p.stage, p.health, p.progress,
+        p.techStack, p.leadDev, p.targetDate, p.repoUrl, p.liveUrl,
+        p.blockers, JSON.stringify(p.milestones)
+      ]
+    );
   }
 }
 

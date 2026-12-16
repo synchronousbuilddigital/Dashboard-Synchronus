@@ -9,10 +9,12 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
 
   const todayIso = getLocalIsoDate();
 
+  const defaultAssignee = members[0]?.name || 'Harshit';
   const defaultForm = {
     title: '',
     code: `SYN${Math.floor(100 + Math.random() * 900)}`,
-    assignee: members[0]?.name || 'Harshit',
+    assignee: defaultAssignee,
+    assignees: defaultAssignee ? [defaultAssignee] : [],
     column: 'PENDING',
     priority: 'MEDIUM',
     category: 'CONTENT',
@@ -35,23 +37,50 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
 
   useEffect(() => {
     if (editTask) {
-      setForm({ ...editTask });
+      const parsedAssignees = Array.isArray(editTask.assignees) && editTask.assignees.length > 0
+        ? editTask.assignees
+        : editTask.assignee
+        ? String(editTask.assignee).split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+      setForm({ ...editTask, assignees: parsedAssignees, assignee: parsedAssignees.join(', ') || editTask.assignee });
     } else {
+      const first = members[0]?.name || 'Harshit';
       setForm({
         ...defaultForm,
         code: `SYN${Math.floor(100 + Math.random() * 900)}`,
-        assignee: members[0]?.name || 'Harshit'
+        assignee: first,
+        assignees: first ? [first] : []
       });
     }
   }, [editTask, isOpen]);
 
   if (!isOpen) return null;
 
+  const toggleAssignee = (name) => {
+    setForm((prev) => {
+      const cur = Array.isArray(prev.assignees) ? prev.assignees : [];
+      const exists = cur.includes(name);
+      const next = exists ? cur.filter((n) => n !== name) : [...cur, name];
+      return {
+        ...prev,
+        assignees: next,
+        assignee: next.join(', ')
+      };
+    });
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.title) return;
+    const assignees = Array.isArray(form.assignees) && form.assignees.length > 0
+      ? form.assignees
+      : form.assignee
+      ? [form.assignee]
+      : [members[0]?.name || 'Harshit'];
     onSaveTask({
       ...form,
+      assignees,
+      assignee: assignees.join(', '),
       id: editTask ? editTask.id : `task_${Date.now()}`
     });
     onClose();
@@ -88,7 +117,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">CODE</label>
               <input
@@ -99,20 +128,6 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
                   isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                 }`}
               />
-            </div>
-            <div>
-              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">ASSIGNEE</label>
-              <select
-                value={form.assignee}
-                onChange={e => setForm({ ...form, assignee: e.target.value })}
-                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
-                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                }`}
-              >
-                {members.map(m => (
-                  <option key={m.id} value={m.name}>{m.name} ({m.department})</option>
-                ))}
-              </select>
             </div>
             <div>
               <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">PRIORITY</label>
@@ -127,6 +142,33 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
                 <option value="MEDIUM">MEDIUM</option>
                 <option value="LOW">LOW</option>
               </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 uppercase tracking-wider mb-1.5 text-[10px]">
+              ASSIGNEES (SELECT 1 OR MULTIPLE)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {members.map((m) => {
+                const selected = Array.isArray(form.assignees) && form.assignees.includes(m.name);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggleAssignee(m.name)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all ${
+                      selected
+                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                        : isDark
+                        ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-indigo-500/40'
+                        : 'bg-zinc-100 border-zinc-200 text-zinc-700 hover:border-indigo-400'
+                    }`}
+                  >
+                    {selected ? '✓ ' : ''}{m.name} <span className="opacity-65">({m.department})</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

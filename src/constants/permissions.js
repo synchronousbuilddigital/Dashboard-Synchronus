@@ -9,6 +9,7 @@ export const PERMISSION_CATALOG = [
   { key: 'view_ads', label: 'Campaigns / Ads', group: 'Tabs' },
   { key: 'view_timeoff', label: 'Time Off', group: 'Tabs' },
   { key: 'view_brandsync', label: 'Brands', group: 'Tabs' },
+  { key: 'view_dev_tracker', label: 'Dev Tracker (Tech)', group: 'Tabs' },
   { key: 'view_attendance', label: 'Attendance', group: 'Tabs' },
   { key: 'view_audit', label: 'Audit Log', group: 'Tabs' },
 
@@ -19,6 +20,7 @@ export const PERMISSION_CATALOG = [
   { key: 'manage_ads', label: 'Edit Ads Sheet & Import/Export CSV', group: 'Powers' },
   { key: 'approve_timeoff', label: 'Approve / Reject Leave Requests', group: 'Powers' },
   { key: 'manage_brandsync', label: 'Manage Client Projects', group: 'Powers' },
+  { key: 'manage_dev_tracker', label: 'Manage Tech Dev Tracker', group: 'Powers' },
   { key: 'manage_team', label: 'Add / Remove Team Members', group: 'Powers' },
   { key: 'manage_attendance', label: 'Mark Team Attendance', group: 'Powers' }
 ];
@@ -63,8 +65,8 @@ export const DEPARTMENT_PROFILES = {
     label: 'Tech',
     permissions: [
       'view_overview', 'view_calendar', 'view_events', 'view_team',
-      'view_tasks', 'view_brandsync', 'view_attendance',
-      'manage_tasks', 'manage_events'
+      'view_tasks', 'view_brandsync', 'view_dev_tracker', 'view_attendance',
+      'manage_tasks', 'manage_events', 'manage_dev_tracker'
     ],
     overviewViews: ['tasks', 'team'],
     defaultOverviewView: 'tasks',

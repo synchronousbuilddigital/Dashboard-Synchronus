@@ -109,6 +109,12 @@ export const api = {
   updateAcquisitionRow: (id, payload) => request(`/api/app-acquisition/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteAcquisitionRow: (id) => request(`/api/app-acquisition/${id}`, { method: 'DELETE' }),
 
+  // Tech Development Tracker
+  createDevProject: (payload) => request('/api/dev-projects', { method: 'POST', body: JSON.stringify(payload) }),
+  updateDevProject: (id, payload) => request(`/api/dev-projects/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  addDevProjectUpdate: (id, payload) => request(`/api/dev-projects/${id}/updates`, { method: 'POST', body: JSON.stringify(payload) }),
+  deleteDevProject: (id) => request(`/api/dev-projects/${id}`, { method: 'DELETE' }),
+
   // Salaries / Payroll (Admin only)
   getSalaries: (month) => request(`/api/salaries${month ? `?month=${encodeURIComponent(month)}` : ''}`),
   upsertSalary: (payload) => request('/api/salaries/upsert', { method: 'PUT', body: JSON.stringify(payload) }),

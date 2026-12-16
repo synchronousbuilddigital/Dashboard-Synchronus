@@ -8,9 +8,21 @@ import {
   Calendar as CalendarIcon,
   Table2,
   Users,
-  CheckCheck
+  CheckCheck,
+  LogIn,
+  LogOut
 } from 'lucide-react';
 import { getLocalIsoDate } from './DatePickerField';
+
+function getIstHour() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    hour12: false
+  }).formatToParts(new Date());
+  const h = parts.find((p) => p.type === 'hour')?.value || '0';
+  return Number(h === '24' ? 0 : h);
+}
 
 function getMondayOfWeek(dateIso) {
   const d = new Date(`${dateIso}T12:00:00`);
@@ -43,6 +55,8 @@ export default function AttendanceMonSatView({
   onMarkDailyAttendance
 }) {
   const todayIso = getLocalIsoDate();
+  const istHour = getIstHour();
+  const isBeforePunchInOpen = istHour < 8;
   const todayObj = new Date(`${todayIso}T12:00:00`);
   const isTodaySunday = todayObj.getDay() === 0;
 
@@ -91,10 +105,10 @@ export default function AttendanceMonSatView({
 
   const getStatusFor = (row, dateIso) => {
     const logged = logLookup.get(`${String(row.name).toLowerCase()}__${dateIso}`);
-    if (logged) return { status: logged.status, checkIn: logged.checkIn || '-' };
-    if (isOnApprovedLeave(row.name, dateIso)) return { status: 'ON LEAVE', checkIn: '-' };
-    if (dateIso === todayIso) return { status: row.status, checkIn: row.checkIn || '-' };
-    return { status: 'ABSENT', checkIn: '-' };
+    if (logged) return { status: logged.status, checkIn: logged.checkIn || '-', checkOut: logged.checkOut || '-' };
+    if (isOnApprovedLeave(row.name, dateIso)) return { status: 'ON LEAVE', checkIn: '-', checkOut: '-' };
+    if (dateIso === todayIso) return { status: row.status, checkIn: row.checkIn || '-', checkOut: row.checkOut || '-' };
+    return { status: 'ABSENT', checkIn: '-', checkOut: '-' };
   };
 
   const q = searchQuery.toLowerCase().trim();
@@ -111,9 +125,9 @@ export default function AttendanceMonSatView({
   const dailyRoster = useMemo(() => {
     return filteredRoster.map((row) => {
       const rec = getStatusFor(row, selectedDate);
-      return { ...row, dayStatus: rec.status, dayCheckIn: rec.checkIn };
+      return { ...row, dayStatus: rec.status, dayCheckIn: rec.checkIn, dayCheckOut: rec.checkOut };
     });
-  }, [filteredRoster, selectedDate, logLookup, todayIso]);
+  }, [filteredRoster, selectedDate, logLookup, todayIso, timeOffList]);
 
   const presentCount = dailyRoster.filter((r) => r.dayStatus === 'PRESENT').length;
   const leaveCount = dailyRoster.filter((r) => r.dayStatus === 'ON LEAVE').length;
@@ -323,6 +337,68 @@ export default function AttendanceMonSatView({
         </div>
       )}
 
+      {/* Quick Punch In / Punch Out Card for Current User (Today) */}
+      {selectedDate === todayIso && (() => {
+        const me = String(currentUserName || '').trim().toLowerCase();
+        const myRow = dailyRoster.find((r) => String(r.name || '').trim().toLowerCase() === me);
+        if (!myRow) return null;
+        const leaveLocked = isOnApprovedLeave(myRow.name, todayIso) || myRow.dayStatus === 'ON LEAVE';
+        const isPunchedIn = myRow.dayStatus === 'PRESENT' && myRow.dayCheckIn && myRow.dayCheckIn !== '-';
+        const isPunchedOut = myRow.dayCheckOut && myRow.dayCheckOut !== '-';
+        return (
+          <div className={`p-5 rounded-3xl border shadow-lg flex flex-wrap items-center justify-between gap-4 ${cardSurface}`}>
+            <div className="space-y-1">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-400">
+                Today&apos;s Shift • {todayIso}
+              </div>
+              <div className="text-sm font-bold">
+                {myRow.name} —{' '}
+                <span className="font-mono text-xs text-zinc-400">
+                  Punch In: <strong className="text-emerald-400">{myRow.dayCheckIn}</strong> • Punch Out:{' '}
+                  <strong className="text-amber-400">{myRow.dayCheckOut}</strong>
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {leaveLocked && !canManageAttendance ? (
+                <span className="px-3.5 py-2 rounded-full text-xs font-bold bg-blue-500/15 text-blue-400 border border-blue-500/25">
+                  On Approved Leave (Locked)
+                </span>
+              ) : !isPunchedIn ? (
+                !canManageAttendance && isBeforePunchInOpen ? (
+                  <span className="px-3.5 py-2 rounded-full text-xs font-bold bg-zinc-500/15 text-zinc-400 border border-white/10">
+                    Punch In opens at 8:00 AM
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onMarkDailyAttendance({ attendanceId: myRow.id, name: myRow.name, department: myRow.department, date: todayIso, status: 'PRESENT', action: 'PUNCH_IN' })}
+                    className="px-4 py-2 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Punch In</span>
+                  </button>
+                )
+              ) : !isPunchedOut ? (
+                <button
+                  type="button"
+                  onClick={() => onMarkDailyAttendance({ attendanceId: myRow.id, name: myRow.name, department: myRow.department, date: todayIso, status: 'PRESENT', action: 'PUNCH_OUT' })}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Punch Out</span>
+                </button>
+              ) : (
+                <span className="px-3.5 py-2 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Shift Completed ({myRow.dayCheckIn} – {myRow.dayCheckOut})</span>
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* VIEW 1: DAILY ROSTER FOR SELECTED MON–SAT DATE */}
       {viewMode === 'daily' && (
         <div className={`rounded-3xl border shadow-xl overflow-hidden ${cardSurface}`}>
@@ -348,9 +424,10 @@ export default function AttendanceMonSatView({
                 <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
                   <th className="py-4 px-6">Name</th>
                   <th className="py-4 px-6">Department</th>
-                  <th className="py-4 px-6">Check-in</th>
+                  <th className="py-4 px-6">Punch In</th>
+                  <th className="py-4 px-6">Punch Out</th>
                   <th className="py-4 px-6">Status</th>
-                  <th className="py-4 px-6 text-right">Mark Status</th>
+                  <th className="py-4 px-6 text-right">Mark / Punch</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
@@ -358,7 +435,8 @@ export default function AttendanceMonSatView({
                   <tr key={row.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
                     <td className="py-4 px-6 font-bold">{row.name}</td>
                     <td className="py-4 px-6 text-zinc-400">{row.department}</td>
-                    <td className="py-4 px-6 font-mono text-zinc-400">{row.dayCheckIn}</td>
+                    <td className="py-4 px-6 font-mono text-emerald-400">{row.dayCheckIn}</td>
+                    <td className="py-4 px-6 font-mono text-amber-400">{row.dayCheckOut}</td>
                     <td className="py-4 px-6">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                         row.dayStatus === 'PRESENT'
@@ -373,6 +451,8 @@ export default function AttendanceMonSatView({
                     <td className="py-4 px-6 text-right">
                       {(() => {
                         const leaveLocked = !canManageAttendance && (isOnApprovedLeave(row.name, selectedDate) || row.dayStatus === 'ON LEAVE');
+                        const isPunchedIn = row.dayStatus === 'PRESENT' && row.dayCheckIn && row.dayCheckIn !== '-';
+                        const isPunchedOut = row.dayCheckOut && row.dayCheckOut !== '-';
                         if (leaveLocked) {
                           return (
                             <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/25">
@@ -380,17 +460,28 @@ export default function AttendanceMonSatView({
                             </span>
                           );
                         }
-                        if (canManageAttendance || selectedDate === todayIso) {
+                        if (canManageAttendance) {
                           return (
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT' })}
+                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT', action: 'PUNCH_IN' })}
                                 className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
-                                title="Mark Present"
+                                title="Punch In / Mark Present"
                               >
                                 <Check className="w-3.5 h-3.5" />
                               </button>
+                              {isPunchedIn && !isPunchedOut && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT', action: 'PUNCH_OUT' })}
+                                  className="px-2 py-1 rounded-xl text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-white inline-flex items-center gap-1"
+                                  title="Punch Out"
+                                >
+                                  <LogOut className="w-3 h-3" />
+                                  <span>Out</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'ON LEAVE' })}
@@ -408,6 +499,44 @@ export default function AttendanceMonSatView({
                                 <X className="w-3.5 h-3.5" />
                               </button>
                             </div>
+                          );
+                        }
+                        if (selectedDate === todayIso) {
+                          if (!isPunchedIn) {
+                            if (isBeforePunchInOpen) {
+                              return (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-zinc-500/15 text-zinc-400 border border-white/10">
+                                  Opens at 8:00 AM
+                                </span>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT', action: 'PUNCH_IN' })}
+                                className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1"
+                              >
+                                <LogIn className="w-3 h-3" />
+                                <span>Punch In</span>
+                              </button>
+                            );
+                          }
+                          if (!isPunchedOut) {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT', action: 'PUNCH_OUT' })}
+                                className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white inline-flex items-center gap-1"
+                              >
+                                <LogOut className="w-3 h-3" />
+                                <span>Punch Out</span>
+                              </button>
+                            );
+                          }
+                          return (
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                              Punched Out ✓
+                            </span>
                           );
                         }
                         return <span className="text-[11px] text-zinc-400 italic">View only</span>;

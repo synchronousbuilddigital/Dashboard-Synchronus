@@ -17,11 +17,11 @@ export default function ShowcaseShell({ children }) {
 
   return (
     <div
-      className={`relative h-screen w-full text-white flex flex-col items-center justify-center p-2 sm:p-4 lg:p-5 select-none overflow-hidden transition-colors duration-500 ${outerBackground}`}
+      className={`relative h-screen w-full text-white flex flex-col items-center justify-center p-0 sm:p-4 lg:p-5 select-none overflow-hidden transition-colors duration-500 ${outerBackground}`}
     >
       {/* Main Rounded Fluenta App Window (Fixed viewport height; right pane scrolls) */}
       <div
-        className={`relative w-full max-w-[1480px] h-full rounded-[28px] overflow-hidden transition-all duration-300 border ${
+        className={`relative w-full max-w-[1480px] h-full rounded-none sm:rounded-[28px] overflow-hidden transition-all duration-300 border-0 sm:border ${
           isDark
             ? 'bg-[#0e0d18]/95 border-white/[0.08] ring-1 ring-inset ring-white/[0.05] shadow-[0_32px_90px_-15px_rgba(0,0,0,0.75)]'
             : isNotes

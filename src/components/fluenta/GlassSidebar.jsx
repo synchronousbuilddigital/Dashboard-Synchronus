@@ -24,7 +24,9 @@ export default function GlassSidebar({
   tasks = [],
   timeOffList = [],
   adCampaigns = [],
-  onOpenUserMenu
+  onOpenUserMenu,
+  mobileOpen = false,
+  onCloseMobile
 }) {
   const [expanded, setExpanded] = useState(true);
   const [adsSubOpen, setAdsSubOpen] = useState(true);
@@ -99,6 +101,7 @@ export default function GlassSidebar({
           onClick={() => {
             onSelectTab(item.id);
             if (isAds && expanded) setAdsSubOpen((v) => !v);
+            if (!isAds && onCloseMobile) onCloseMobile();
           }}
           className={`w-full flex items-center ${
             expanded ? 'justify-between px-3 py-2.5 rounded-2xl' : 'justify-center w-11 h-11 mx-auto rounded-full'
@@ -256,27 +259,52 @@ export default function GlassSidebar({
   };
 
   return (
-    <aside className={`relative h-full shrink-0 transition-all duration-300 ease-out select-none ${
-      expanded ? 'w-[260px]' : 'w-[68px]'
-    }`}>
-      {/* Subtle Ambient Glass Glow behind Sidebar (hidden in calm Paper Planner / Notes modes) */}
-      {!isPaper && !isNotes && (
-        <div className="pointer-events-none absolute -inset-1 rounded-[34px] bg-gradient-to-b from-indigo-500/20 via-purple-500/10 to-emerald-500/15 blur-xl opacity-70" />
+    <>
+      {/* Mobile Backdrop */}
+      {mobileOpen && (
+        <div
+          onClick={onCloseMobile}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden animate-in fade-in-50"
+        />
       )}
 
-      {/* Floating Collapse / Expand Circular Button on Top-Right Edge (outside scroll box so never clipped) */}
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
-        className={`absolute -right-3 top-6 z-30 w-6 h-6 rounded-full border flex items-center justify-center shadow-lg transition-transform hover:scale-110 ${
-          isDark
-            ? 'bg-[#242336] border-white/25 text-white'
-            : 'bg-white border-black/15 text-zinc-900'
-        }`}
-      >
-        {expanded ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-      </button>
+      <aside className={`h-full shrink-0 transition-all duration-300 ease-out select-none ${
+        mobileOpen
+          ? 'fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] p-3 block'
+          : 'hidden md:block relative'
+      } ${
+        !mobileOpen && (expanded ? 'w-[260px]' : 'w-[68px]')
+      }`}>
+        {/* Mobile Close Button */}
+        {mobileOpen && onCloseMobile && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close navigation menu"
+            className="md:hidden absolute right-5 top-5 z-40 w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Subtle Ambient Glass Glow behind Sidebar (hidden in calm Paper Planner / Notes modes) */}
+        {!isPaper && !isNotes && (
+          <div className="pointer-events-none absolute -inset-1 rounded-[34px] bg-gradient-to-b from-indigo-500/20 via-purple-500/10 to-emerald-500/15 blur-xl opacity-70" />
+        )}
+
+        {/* Floating Collapse / Expand Circular Button on Top-Right Edge (Desktop only) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          className={`hidden md:flex absolute -right-3 top-6 z-30 w-6 h-6 rounded-full border items-center justify-center shadow-lg transition-transform hover:scale-110 ${
+            isDark
+              ? 'bg-[#242336] border-white/25 text-white'
+              : 'bg-white border-black/15 text-zinc-900'
+          }`}
+        >
+          {expanded ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </button>
 
       {/* Main Frosted Glass / Leather Container */}
       <div className={`relative h-full min-h-0 overflow-y-auto no-scrollbar flex flex-col justify-between backdrop-blur-2xl border transition-all duration-300 ${
@@ -456,5 +484,6 @@ export default function GlassSidebar({
         </div>
       </div>
     </aside>
+    </>
   );
 }
