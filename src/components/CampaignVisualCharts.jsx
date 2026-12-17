@@ -280,63 +280,155 @@ export default function CampaignVisualCharts({
                   </div>
 
                   <div className="relative w-full">
-                    <svg viewBox="0 0 640 165" className="w-full h-40 overflow-visible">
-                      {/* Grid lines */}
-                      {[0.25, 0.5, 0.75, 1].map((g) => (
-                        <line
-                          key={g}
-                          x1="16"
-                          x2="624"
-                          y1={148 - g * 124}
-                          y2={148 - g * 124}
-                          stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}
-                          strokeDasharray="4 4"
-                        />
-                      ))}
+                    {(() => {
+                      const xMin = 48;
+                      const xMax = 598;
+                      const yTop = 14;
+                      const yBot = 152;
+                      const plotW = xMax - xMin;
+                      const plotH = yBot - yTop;
+                      const toPts = (getter, maxVal) => {
+                        if (sortedDaily.length === 1) {
+                          const y = yBot - (getter(sortedDaily[0]) / maxVal) * plotH;
+                          return `${xMin},${y.toFixed(1)} ${xMax},${y.toFixed(1)}`;
+                        }
+                        return sortedDaily
+                          .map((d, idx) => {
+                            const x = xMin + (idx / (sortedDaily.length - 1)) * plotW;
+                            const y = yBot - (getter(d) / maxVal) * plotH;
+                            return `${x.toFixed(1)},${y.toFixed(1)}`;
+                          })
+                          .join(' ');
+                      };
+                      const tickSteps = [0, 0.25, 0.5, 0.75, 1];
+                      const xTickCount = Math.min(6, sortedDaily.length);
+                      const xTickIndices = xTickCount <= 1
+                        ? [0]
+                        : Array.from({ length: xTickCount }, (_, i) =>
+                            Math.round((i / (xTickCount - 1)) * (sortedDaily.length - 1))
+                          );
+                      const axisColor = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.25)';
+                      const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+                      const labelColor = isDark ? '#9ca3af' : '#6b7280';
 
-                      {/* Spend line */}
-                      <polyline
-                        fill="none"
-                        stroke="#6366f1"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={buildPolyline(sortedDaily, (d) => Number(d.spend || 0), maxDailySpend, 640, 165, 16, 18)}
-                      />
+                      return (
+                        <svg viewBox="0 0 640 180" className="w-full h-44 overflow-visible">
+                          {/* Horizontal grid lines + Y-axis labels */}
+                          {tickSteps.map((g) => {
+                            const y = yBot - g * plotH;
+                            const spendVal = Math.round(maxDailySpend * g);
+                            const clicksVal = Math.round(maxDailyClicks * g);
+                            return (
+                              <g key={g}>
+                                <line
+                                  x1={xMin}
+                                  x2={xMax}
+                                  y1={y}
+                                  y2={y}
+                                  stroke={g === 0 ? axisColor : gridColor}
+                                  strokeDasharray={g === 0 ? undefined : '4 4'}
+                                />
+                                {/* Left Y-axis: Spend (₹) */}
+                                <text
+                                  x={xMin - 6}
+                                  y={y + 3}
+                                  textAnchor="end"
+                                  fontSize="9"
+                                  fontFamily="monospace"
+                                  fill="#818cf8"
+                                >
+                                  ₹{spendVal >= 1000 ? `${(spendVal / 1000).toFixed(1)}k` : spendVal}
+                                </text>
+                                {/* Right Y-axis: Clicks */}
+                                {(g === 0 || g === 0.5 || g === 1) && (
+                                  <text
+                                    x={xMax + 6}
+                                    y={y + 3}
+                                    textAnchor="start"
+                                    fontSize="9"
+                                    fontFamily="monospace"
+                                    fill="#34d399"
+                                  >
+                                    {clicksVal >= 1000 ? `${(clicksVal / 1000).toFixed(1)}k` : clicksVal}
+                                  </text>
+                                )}
+                              </g>
+                            );
+                          })}
 
-                      {/* Clicks line */}
-                      <polyline
-                        fill="none"
-                        stroke="#34d399"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={buildPolyline(sortedDaily, (d) => Number(d.clicks || 0), maxDailyClicks, 640, 165, 16, 18)}
-                      />
+                          {/* Left & Right Y-Axis Lines + Bottom X-Axis Line */}
+                          <line x1={xMin} x2={xMin} y1={yTop} y2={yBot} stroke={axisColor} strokeWidth="1" />
+                          <line x1={xMax} x2={xMax} y1={yTop} y2={yBot} stroke={axisColor} strokeWidth="1" />
+                          <line x1={xMin} x2={xMax} y1={yBot} y2={yBot} stroke={axisColor} strokeWidth="1" />
 
-                      {/* Interactive points */}
-                      {sortedDaily.map((d, idx) => {
-                        const x =
-                          sortedDaily.length === 1
-                            ? 320
-                            : 16 + (idx / (sortedDaily.length - 1)) * 608;
-                        const ySpend = 165 - 18 - (Number(d.spend || 0) / maxDailySpend) * 129;
-                        const yClicks = 165 - 18 - (Number(d.clicks || 0) / maxDailyClicks) * 129;
-                        const active = hoveredDayIdx === idx;
-                        return (
-                          <g
-                            key={d.id}
-                            onMouseEnter={() => setHoveredDayIdx(idx)}
-                            onMouseLeave={() => setHoveredDayIdx(null)}
-                            className="cursor-pointer"
-                          >
-                            <rect x={x - 10} y="8" width="20" height="150" fill="transparent" />
-                            <circle cx={x} cy={ySpend} r={active ? 6 : 3} fill="#6366f1" />
-                            <circle cx={x} cy={yClicks} r={active ? 5.5 : 2.5} fill="#34d399" />
-                          </g>
-                        );
-                      })}
-                    </svg>
+                          {/* X-axis Date Ticks & Labels */}
+                          {xTickIndices.map((idx) => {
+                            const x = sortedDaily.length === 1
+                              ? (xMin + xMax) / 2
+                              : xMin + (idx / (sortedDaily.length - 1)) * plotW;
+                            const dt = String(sortedDaily[idx]?.date || '');
+                            const shortDt = dt.length >= 10 ? dt.slice(5) : dt;
+                            return (
+                              <g key={`xt-${idx}`}>
+                                <line x1={x} x2={x} y1={yBot} y2={yBot + 4} stroke={axisColor} />
+                                <text
+                                  x={x}
+                                  y={yBot + 15}
+                                  textAnchor="middle"
+                                  fontSize="9"
+                                  fontFamily="monospace"
+                                  fill={labelColor}
+                                >
+                                  {shortDt}
+                                </text>
+                              </g>
+                            );
+                          })}
+
+                          {/* Spend line */}
+                          <polyline
+                            fill="none"
+                            stroke="#6366f1"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={toPts((d) => Number(d.spend || 0), maxDailySpend)}
+                          />
+
+                          {/* Clicks line */}
+                          <polyline
+                            fill="none"
+                            stroke="#34d399"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={toPts((d) => Number(d.clicks || 0), maxDailyClicks)}
+                          />
+
+                          {/* Interactive points */}
+                          {sortedDaily.map((d, idx) => {
+                            const x = sortedDaily.length === 1
+                              ? (xMin + xMax) / 2
+                              : xMin + (idx / (sortedDaily.length - 1)) * plotW;
+                            const ySpend = yBot - (Number(d.spend || 0) / maxDailySpend) * plotH;
+                            const yClicks = yBot - (Number(d.clicks || 0) / maxDailyClicks) * plotH;
+                            const active = hoveredDayIdx === idx;
+                            return (
+                              <g
+                                key={d.id}
+                                onMouseEnter={() => setHoveredDayIdx(idx)}
+                                onMouseLeave={() => setHoveredDayIdx(null)}
+                                className="cursor-pointer"
+                              >
+                                <rect x={x - 8} y={yTop} width="16" height={plotH} fill="transparent" />
+                                <circle cx={x} cy={ySpend} r={active ? 5.5 : 2.5} fill="#6366f1" />
+                                <circle cx={x} cy={yClicks} r={active ? 5 : 2} fill="#34d399" />
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      );
+                    })()}
 
                     {hoveredDayIdx !== null && sortedDaily[hoveredDayIdx] && (
                       <div className={`mt-2 px-3 py-1.5 rounded-2xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${subSurface}`}>

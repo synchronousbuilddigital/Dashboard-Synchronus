@@ -465,9 +465,10 @@ export default function AttendanceMonSatView({
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
+                                disabled={isPunchedIn}
                                 onClick={() => onMarkDailyAttendance({ attendanceId: row.id, name: row.name, department: row.department, date: selectedDate, status: 'PRESENT', action: 'PUNCH_IN' })}
-                                className={`p-1.5 rounded-xl text-xs font-bold ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
-                                title="Punch In / Mark Present"
+                                className={`p-1.5 rounded-xl text-xs font-bold disabled:cursor-default ${row.dayStatus === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-emerald-400'}`}
+                                title={isPunchedIn ? 'Already Punched In' : 'Punch In / Mark Present'}
                               >
                                 <Check className="w-3.5 h-3.5" />
                               </button>

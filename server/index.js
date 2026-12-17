@@ -1718,6 +1718,19 @@ app.post('/api/attendance/mark', requireAuth, async (req, res) => {
     [name.trim(), date]
   );
 
+  // Enforce one-time Punch In and one-time Punch Out per member per day
+  if (isPunchIn && existingLog && existingLog.status === 'PRESENT' && existingLog.check_in && existingLog.check_in !== '-') {
+    return res.status(409).json({ error: 'Already punched in for this date. Punch In can only be done once.' });
+  }
+  if (isPunchOut) {
+    if (!existingLog || existingLog.status !== 'PRESENT' || !existingLog.check_in || existingLog.check_in === '-') {
+      return res.status(400).json({ error: 'You must Punch In before punching out.' });
+    }
+    if (existingLog.check_out && existingLog.check_out !== '-') {
+      return res.status(409).json({ error: 'Already punched out for this date. Punch Out can only be done once.' });
+    }
+  }
+
   let checkIn = '-';
   let checkOut = '-';
   if (isPunchOut) {
