@@ -14,9 +14,16 @@ import TaskChatModal from './components/TaskChatModal';
 import LoginModal from './components/LoginModal';
 import AddEventModal from './components/AddEventModal';
 import AddCampaignModal from './components/AddCampaignModal';
+import VideoCallModal from './components/VideoCallModal';
+import JoinMeetingRedirect from './components/JoinMeetingRedirect';
 
 export default function App() {
   const { themeMode, setThemeMode, fluentaTheme, toggleFluentaDark } = useTheme();
+
+  const joinMatch = typeof window !== 'undefined' ? window.location.pathname.match(/^\/join\/([^/]+)/) : null;
+  if (joinMatch) {
+    return <JoinMeetingRedirect roomId={decodeURIComponent(joinMatch[1])} />;
+  }
 
   const [currentUser, setCurrentUser] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
@@ -43,6 +50,10 @@ export default function App() {
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [salaries, setSalaries] = useState([]);
   const [devProjects, setDevProjects] = useState([]);
+  const [meetings, setMeetings] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [jaasTenant, setJaasTenant] = useState('');
+  const [activeVideoMeeting, setActiveVideoMeeting] = useState(null);
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -79,6 +90,8 @@ export default function App() {
       if (data.appAcquisitionLogs) setAppAcquisitionLogs(data.appAcquisitionLogs);
       if (data.salaries) setSalaries(data.salaries);
       if (data.devProjects) setDevProjects(data.devProjects);
+      if (data.meetings) setMeetings(data.meetings);
+      if (data.notifications) setNotifications(data.notifications);
       setBackendOnline(true);
       setBackendError('');
 
@@ -140,6 +153,7 @@ export default function App() {
           setBackendOnline(true);
           setBackendError('');
           setGoogleClientId(cfg.googleClientId || '');
+          setJaasTenant(cfg.jaasTenant || '');
 
           if (meResult.ok) {
             setCurrentUser(meResult.res.user);
@@ -170,6 +184,7 @@ export default function App() {
           setBackendOnline(true);
           setBackendError('');
           setGoogleClientId(cfg.googleClientId || '');
+          setJaasTenant(cfg.jaasTenant || '');
 
           if (cfg.allowDemoSwitch) {
             try {
@@ -865,6 +880,59 @@ export default function App() {
     }
   };
 
+  // Video Calls / Meetings & Notifications
+  const handleCreateMeeting = async (payload) => {
+    const created = await api.createMeeting(payload);
+    await loadFromBackend();
+    return created;
+  };
+
+  const handleJoinMeeting = (meeting) => {
+    setActiveVideoMeeting(meeting);
+  };
+
+  const handleEndMeeting = async (id) => {
+    await api.endMeeting(id);
+    await loadFromBackend();
+  };
+
+  const handleDeleteMeeting = async (id) => {
+    await api.deleteMeeting(id);
+    await loadFromBackend();
+  };
+
+  const handleParticipantJoin = async (roomName) => {
+    try {
+      await api.joinMeetingParticipant(roomName, {
+        participantName: currentUser?.name || 'Synchronous Member',
+        participantEmail: currentUser?.email || '',
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleParticipantLeave = async (roomName) => {
+    try {
+      await api.leaveMeetingParticipant(roomName, {
+        participantName: currentUser?.name || 'Synchronous Member',
+        participantEmail: currentUser?.email || '',
+      });
+      await loadFromBackend();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleMarkNotificationsRead = async () => {
+    try {
+      await api.markNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const commonProps = {
     tasks,
     onUpdateTaskColumn: handleUpdateTaskColumn,
@@ -935,6 +1003,13 @@ export default function App() {
     onUpdateDevProject: handleUpdateDevProject,
     onAddDevProjectUpdate: handleAddDevProjectUpdate,
     onDeleteDevProject: handleDeleteDevProject,
+    meetings,
+    notifications,
+    onCreateMeeting: handleCreateMeeting,
+    onJoinMeeting: handleJoinMeeting,
+    onEndMeeting: handleEndMeeting,
+    onDeleteMeeting: handleDeleteMeeting,
+    onMarkNotificationsRead: handleMarkNotificationsRead,
     onRefreshData: loadFromBackend,
     onLogout: handleLogout,
     onOpenLogin: () => setNeedsLogin(true)
@@ -1042,6 +1117,18 @@ export default function App() {
         onSaveCampaign={handleSaveCampaign}
         editCampaign={editingCampaign}
       />
+
+      {activeVideoMeeting && (
+        <VideoCallModal
+          meeting={activeVideoMeeting}
+          jaasTenant={jaasTenant}
+          currentUser={currentUser}
+          onClose={() => setActiveVideoMeeting(null)}
+          onEndMeeting={handleEndMeeting}
+          onParticipantJoin={handleParticipantJoin}
+          onParticipantLeave={handleParticipantLeave}
+        />
+      )}
     </ShowcaseShell>
   );
 }

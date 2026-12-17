@@ -119,6 +119,19 @@ export const api = {
   getSalaries: (month) => request(`/api/salaries${month ? `?month=${encodeURIComponent(month)}` : ''}`),
   upsertSalary: (payload) => request('/api/salaries/upsert', { method: 'PUT', body: JSON.stringify(payload) }),
 
+  // Video Calls / Meetings & Notifications
+  getPublicMeeting: (roomId) => request(`/api/meetings/public/${encodeURIComponent(roomId)}`),
+  getMeetings: () => request('/api/meetings'),
+  getMeetingToken: (roomName) => request(`/api/meetings/${encodeURIComponent(roomName)}/token`),
+  createMeeting: (payload) => request('/api/meetings', { method: 'POST', body: JSON.stringify(payload) }),
+  endMeeting: (id) => request(`/api/meetings/${id}/end`, { method: 'PATCH' }),
+  deleteMeeting: (id) => request(`/api/meetings/${id}`, { method: 'DELETE' }),
+  joinMeetingParticipant: (roomName, payload) =>
+    request(`/api/meetings/${encodeURIComponent(roomName)}/join`, { method: 'POST', body: JSON.stringify(payload) }),
+  leaveMeetingParticipant: (roomName, payload) =>
+    request(`/api/meetings/${encodeURIComponent(roomName)}/leave`, { method: 'POST', body: JSON.stringify(payload) }),
+  markNotificationsRead: () => request('/api/notifications/read-all', { method: 'POST' }),
+
   // Audit & Analytics
   getAuditLogs: (limit = 50) => request(`/api/audit-logs?limit=${limit}`),
   getAuditLogsPage: ({ page = 1, limit = 20, entityType = 'ALL' } = {}) => {

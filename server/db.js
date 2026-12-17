@@ -365,6 +365,38 @@ export async function initDatabase() {
       blockers TEXT DEFAULT '',
       milestones_json TEXT DEFAULT '[]',
       updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS video_calls (
+      id TEXT PRIMARY KEY,
+      room_name TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      host_id TEXT DEFAULT '',
+      host_name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      scheduled_date TEXT DEFAULT '',
+      scheduled_time TEXT DEFAULT '',
+      invited_members_json TEXT DEFAULT '[]',
+      external_emails_json TEXT DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault},
+      ended_at TEXT DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS meeting_participants (
+      id TEXT PRIMARY KEY,
+      room_name TEXT NOT NULL,
+      participant_name TEXT NOT NULL,
+      participant_email TEXT DEFAULT '',
+      joined_at TEXT NOT NULL DEFAULT ${nowDefault},
+      left_at TEXT DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT DEFAULT '',
+      user_name TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      link TEXT DEFAULT '',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`
   ];
 

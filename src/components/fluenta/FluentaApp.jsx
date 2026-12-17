@@ -42,8 +42,10 @@ import {
   ChevronUp,
   Wallet,
   Code2,
-  Menu
+  Menu,
+  Video
 } from 'lucide-react';
+import MeetingsView from '../MeetingsView';
 import { useTheme } from '../../context/ThemeContext';
 import CalendarEventsView from '../CalendarEventsView';
 import CampaignsAdsView from '../CampaignsAdsView';
@@ -127,6 +129,13 @@ export default function FluentaApp({
   onUpdateDevProject,
   onAddDevProjectUpdate,
   onDeleteDevProject,
+  meetings = [],
+  notifications = [],
+  onCreateMeeting,
+  onJoinMeeting,
+  onEndMeeting,
+  onDeleteMeeting,
+  onMarkNotificationsRead,
   onRefreshData,
   onLogout,
   onOpenLogin
@@ -256,6 +265,7 @@ export default function FluentaApp({
     { id: 'Overview', icon: Home, perm: 'view_overview' },
     { id: 'Calendar', icon: Calendar, perm: 'view_calendar' },
     { id: 'Events', icon: Sparkles, perm: 'view_events' },
+    { id: 'Meetings', icon: Video, perm: 'view_overview' },
     { id: 'Team', icon: Users, perm: 'view_team' },
     { id: 'Tasks', icon: CheckSquare, perm: 'view_tasks' },
     { id: 'Post Tracker', icon: BookOpen, perm: 'view_posts' },
@@ -623,7 +633,7 @@ export default function FluentaApp({
               title="Notifications"
             >
               <Bell className="w-4 h-4" />
-              {tasks.filter(t => t.column === 'PENDING').length > 0 && (
+              {(tasks.filter(t => t.column === 'PENDING').length > 0 || notifications.some(n => !n.isRead)) && (
                 <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
               )}
             </button>
@@ -701,13 +711,60 @@ export default function FluentaApp({
             }`}>
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-zinc-100 dark:border-white/5">
                 <span className="text-xs font-extrabold uppercase tracking-wider">Synchronous Alerts</span>
-                <button onClick={() => setShowNotifications(false)} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-white">
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {notifications.some(n => !n.isRead) && onMarkNotificationsRead && (
+                    <button
+                      type="button"
+                      onClick={onMarkNotificationsRead}
+                      className="text-[10px] font-bold text-[#635BFF] hover:underline"
+                    >
+                      Mark read
+                    </button>
+                  )}
+                  <button onClick={() => setShowNotifications(false)} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-white">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="space-y-2 max-h-60 overflow-y-auto">
-                {tasks.filter(t => t.column === 'PENDING').length === 0 ? (
-                  <p className="text-xs text-zinc-400 py-3 text-center">All tasks are up to date.</p>
+                {notifications.map((n) => {
+                  const roomMatch = (n.link || '').match(/^\/video-call\/(.+)$/);
+                  const targetMeeting = roomMatch
+                    ? meetings.find((m) => m.roomName === roomMatch[1]) || { roomName: roomMatch[1], title: n.title }
+                    : null;
+                  return (
+                    <div
+                      key={n.id}
+                      onClick={() => {
+                        if (targetMeeting && onJoinMeeting) {
+                          onJoinMeeting(targetMeeting);
+                          setShowNotifications(false);
+                        } else {
+                          setActiveTab('Meetings');
+                          setShowNotifications(false);
+                        }
+                      }}
+                      className={`p-2.5 rounded-2xl cursor-pointer transition-colors ${
+                        n.isRead
+                          ? 'bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10'
+                          : 'bg-[#635BFF]/10 border border-[#635BFF]/30 hover:bg-[#635BFF]/15'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-[#635BFF] flex items-center gap-1">
+                          <Video className="w-3 h-3" /> {n.title}
+                        </span>
+                        {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-[#635BFF]" />}
+                      </div>
+                      <p className="text-xs font-medium mt-0.5 text-zinc-600 dark:text-zinc-300">{n.message}</p>
+                      {targetMeeting && (
+                        <span className="inline-block mt-1 text-[10px] font-bold text-emerald-500">Click to Join Call →</span>
+                      )}
+                    </div>
+                  );
+                })}
+                {tasks.filter(t => t.column === 'PENDING').length === 0 && notifications.length === 0 ? (
+                  <p className="text-xs text-zinc-400 py-3 text-center">All tasks and meetings are up to date.</p>
                 ) : (
                   tasks.filter(t => t.column === 'PENDING').map(t => (
                     <div 
@@ -2104,6 +2161,23 @@ export default function FluentaApp({
             isDark={isDark}
             searchQuery={searchQuery}
             onUpsertSalary={onUpsertSalary}
+          />
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW: VIDEO MEETINGS (JITSI / 8x8.VC)              */}
+        {/* =================================================== */}
+        {activeTab === 'Meetings' && (
+          <MeetingsView
+            meetings={meetings}
+            members={members}
+            adminUsers={adminUsers}
+            currentUser={currentUser}
+            isDark={isDark}
+            onCreateMeeting={onCreateMeeting}
+            onJoinMeeting={onJoinMeeting}
+            onEndMeeting={onEndMeeting}
+            onDeleteMeeting={onDeleteMeeting}
           />
         )}
 

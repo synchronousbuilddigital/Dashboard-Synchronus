@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dbType, initDatabase, queryAll, queryOne, execute, logAudit } from './db.js';
 import { signToken, sanitizeUser, requireAuth, requireRole, requirePermission } from './auth.js';
 import { addSseClient, broadcastEvent } from './events.js';
-import { isEmailConfigured, sendTaskDueReminderEmail } from './mailer.js';
+import { isEmailConfigured, sendMail, sendTaskDueReminderEmail } from './mailer.js';
 import { ALL_PERMISSIONS, ROLE_PRESETS, parseWorkRoles, getCombinedPermissionsForRoles } from '../src/constants/permissions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -436,9 +436,31 @@ async function checkAndSendDueTaskReminders(force = false) {
 
 if (!process.env.VERCEL) {
   setInterval(() => {
-    syncDailyAttendanceRollover().catch(() => {});
-    checkAndSendDueTaskReminders().catch(() => {});
+    syncDailyAttendanceRollover().catch(() => { });
+    checkAndSendDueTaskReminders().catch(() => { });
   }, 15 * 60 * 1000);
+}
+
+function formatVideoCall(v, participants = []) {
+  let invitedMembers = [];
+  let externalEmails = [];
+  try { invitedMembers = v.invited_members_json ? JSON.parse(v.invited_members_json) : []; } catch { invitedMembers = []; }
+  try { externalEmails = v.external_emails_json ? JSON.parse(v.external_emails_json) : []; } catch { externalEmails = []; }
+  return {
+    id: v.id,
+    roomName: v.room_name,
+    title: v.title,
+    hostId: v.host_id || '',
+    hostName: v.host_name,
+    status: v.status || 'active',
+    scheduledDate: v.scheduled_date || '',
+    scheduledTime: v.scheduled_time || '',
+    invitedMembers: Array.isArray(invitedMembers) ? invitedMembers : [],
+    externalEmails: Array.isArray(externalEmails) ? externalEmails : [],
+    participants,
+    createdAt: v.created_at || '',
+    endedAt: v.ended_at || ''
+  };
 }
 
 function getCurrentMonthKey() {
@@ -636,6 +658,7 @@ app.get('/api/events', requireAuth, (req, res) => {
 app.get('/api/auth/config', (_req, res) => {
   res.json({
     googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+    jaasTenant: process.env.JAAS_TENANT || process.env.VITE_JAAS_TENANT || '',
     allowDemoSwitch: allowDemoSwitch && process.env.STRICT_AUTH !== 'true'
   });
 });
@@ -951,8 +974,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const isAdmin = req.user.role === 'ADMIN';
   await syncDailyAttendanceRollover();
-  checkAndSendDueTaskReminders().catch(() => {});
-  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries, devProjectRows] = await Promise.all([
+  checkAndSendDueTaskReminders().catch(() => { });
+  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries, devProjectRows, videoCallRows, participantRows, notificationRows] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
@@ -975,8 +998,24 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     queryAll('SELECT * FROM ad_funnel_rows ORDER BY id ASC'),
     queryAll('SELECT * FROM app_acquisition_logs ORDER BY date ASC, id ASC'),
     isAdmin ? getSalariesForMonth(getCurrentMonthKey()) : Promise.resolve([]),
-    queryAll('SELECT * FROM dev_projects ORDER BY updated_at DESC, id ASC')
+    queryAll('SELECT * FROM dev_projects ORDER BY updated_at DESC, id ASC'),
+    queryAll('SELECT * FROM video_calls ORDER BY created_at DESC LIMIT 50'),
+    queryAll('SELECT * FROM meeting_participants ORDER BY joined_at DESC LIMIT 200'),
+    queryAll('SELECT * FROM notifications WHERE user_id = ? OR lower(user_name) = lower(?) ORDER BY created_at DESC LIMIT 30', [req.user.id, req.user.name])
   ]);
+
+  const participantsByRoom = new Map();
+  participantRows.forEach((p) => {
+    if (!participantsByRoom.has(p.room_name)) participantsByRoom.set(p.room_name, []);
+    participantsByRoom.get(p.room_name).push({
+      id: p.id,
+      roomName: p.room_name,
+      participantName: p.participant_name,
+      participantEmail: p.participant_email || '',
+      joinedAt: p.joined_at || '',
+      leftAt: p.left_at || ''
+    });
+  });
 
   res.json({
     members,
@@ -1004,7 +1043,18 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     adFunnelRows: funnelRows.map(formatFunnelRow),
     appAcquisitionLogs: acqRows.map(formatAcquisitionRow),
     salaries,
-    devProjects: devProjectRows.map(formatDevProject)
+    devProjects: devProjectRows.map(formatDevProject),
+    meetings: videoCallRows.map((v) => formatVideoCall(v, participantsByRoom.get(v.room_name) || [])),
+    notifications: notificationRows.map((n) => ({
+      id: n.id,
+      userId: n.user_id,
+      userName: n.user_name,
+      title: n.title,
+      message: n.message,
+      link: n.link || '',
+      isRead: Boolean(n.is_read),
+      createdAt: n.created_at
+    }))
   });
 });
 
@@ -1086,8 +1136,8 @@ app.post('/api/tasks', requireAuth, requirePermission('manage_tasks'), async (re
   const assigneesList = Array.isArray(b.assignees)
     ? b.assignees.map((s) => String(s).trim()).filter(Boolean)
     : b.assignee
-    ? String(b.assignee).split(',').map((s) => s.trim()).filter(Boolean)
-    : [];
+      ? String(b.assignee).split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
   const primaryAssignee = assigneesList.join(', ') || b.assignee || '';
   if (!b.title || !primaryAssignee) {
     return res.status(400).json({ error: 'Title and at least one assignee are required' });
@@ -1136,8 +1186,8 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
   const nextAssignees = Array.isArray(b.assignees)
     ? b.assignees.map((s) => String(s).trim()).filter(Boolean)
     : b.assignee !== undefined
-    ? String(b.assignee).split(',').map((s) => s.trim()).filter(Boolean)
-    : existingAssignees;
+      ? String(b.assignee).split(',').map((s) => s.trim()).filter(Boolean)
+      : existingAssignees;
   const nextAssigneeStr = nextAssignees.join(', ') || b.assignee || existing.assignee;
   const nextEndDate = b.endDate ?? b.scheduledDate ?? existing.end_date;
   const resetReminder = nextEndDate !== existing.end_date ? '' : (existing.due_reminder_sent_at || '');
@@ -1634,7 +1684,7 @@ app.delete('/api/clients/:id', requireAuth, requirePermission('manage_brandsync'
 // ===================================================
 app.get('/api/attendance', requireAuth, async (req, res) => {
   await syncDailyAttendanceRollover();
-  checkAndSendDueTaskReminders().catch(() => {});
+  checkAndSendDueTaskReminders().catch(() => { });
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const rows = canManageAttendance
     ? await queryAll('SELECT * FROM attendance ORDER BY id ASC')
@@ -1669,7 +1719,7 @@ app.patch('/api/attendance/:id/status', requireAuth, requirePermission('manage_a
 
 app.post('/api/attendance/mark', requireAuth, async (req, res) => {
   await syncDailyAttendanceRollover();
-  checkAndSendDueTaskReminders().catch(() => {});
+  checkAndSendDueTaskReminders().catch(() => { });
   const canManageAttendance = req.user.role === 'ADMIN' || req.user.permissions?.includes('manage_attendance');
   const { attendanceId, name, department = '', date, status, action } = req.body || {};
   const isPunchOut = action === 'PUNCH_OUT';
@@ -1765,8 +1815,8 @@ app.post('/api/attendance/mark', requireAuth, async (req, res) => {
   const auditDetail = isPunchOut
     ? `${name} punched out at ${checkOut} (${date})`
     : isPunchIn
-    ? `${name} punched in at ${checkIn} (${date})`
-    : `${name} -> ${resolvedStatus} (${date})`;
+      ? `${name} punched in at ${checkIn} (${date})`
+      : `${name} -> ${resolvedStatus} (${date})`;
   await logAudit({ actor: req.user, action: auditAction, entityType: 'ATTENDANCE', entityId: name, details: auditDetail });
   broadcastEvent('data_changed', { entity: 'attendance' });
   res.json({ ok: true, name, date, status: resolvedStatus, checkIn, checkOut });
@@ -1811,8 +1861,8 @@ app.post('/api/dev-projects', requireAuth, requirePermission('manage_dev_tracker
   const assignees = Array.isArray(b.assignees)
     ? b.assignees.map((s) => String(s).trim()).filter(Boolean)
     : b.leadDev
-    ? String(b.leadDev).split(',').map((s) => s.trim()).filter(Boolean)
-    : [];
+      ? String(b.leadDev).split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
   const dailyUpdates = Array.isArray(b.dailyUpdates) ? b.dailyUpdates : [];
   const progress = milestones.length > 0
     ? Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100)
@@ -1887,8 +1937,8 @@ app.patch('/api/dev-projects/:id', requireAuth, requirePermission('manage_dev_tr
   const nextProgress = b.progress !== undefined
     ? Math.min(100, Math.max(0, Number(b.progress)))
     : nextMilestones.length > 0
-    ? Math.round((nextMilestones.filter((m) => m.done).length / nextMilestones.length) * 100)
-    : Number(existing.progress || 0);
+      ? Math.round((nextMilestones.filter((m) => m.done).length / nextMilestones.length) * 100)
+      : Number(existing.progress || 0);
 
   await execute(
     `UPDATE dev_projects SET
@@ -1976,6 +2026,249 @@ app.delete('/api/dev-projects/:id', requireAuth, requirePermission('manage_dev_t
   await execute('DELETE FROM dev_projects WHERE id = ?', [id]);
   await logAudit({ actor: req.user, action: 'DEV_PROJECT_DELETED', entityType: 'DEV_PROJECT', entityId: id, details: `Deleted dev project ${id}` });
   broadcastEvent('data_changed', { entity: 'devProjects' });
+  res.json({ ok: true });
+});
+
+// ===================================================
+// VIDEO CALLS / MEETINGS (JITSI / 8x8.VC + TRACKING)
+// ===================================================
+app.get('/api/meetings/public/:roomId', async (req, res) => {
+  const { roomId } = req.params;
+  const call = await queryOne('SELECT * FROM video_calls WHERE room_name = ?', [roomId]);
+  if (!call || call.status === 'ended') {
+    return res.status(404).json({ valid: false, error: 'Meeting invalid or has ended' });
+  }
+  const jaasTenant = process.env.JAAS_TENANT || process.env.VITE_JAAS_TENANT || '';
+  const redirectUrl = jaasTenant
+    ? `https://8x8.vc/${jaasTenant}/${call.room_name}`
+    : `https://meet.jit.si/${call.room_name}`;
+  res.json({
+    valid: true,
+    roomName: call.room_name,
+    title: call.title,
+    hostName: call.host_name,
+    status: call.status,
+    redirectUrl
+  });
+});
+
+app.get('/api/meetings', requireAuth, async (_req, res) => {
+  const [calls, participants] = await Promise.all([
+    queryAll('SELECT * FROM video_calls ORDER BY created_at DESC LIMIT 50'),
+    queryAll('SELECT * FROM meeting_participants ORDER BY joined_at DESC LIMIT 200')
+  ]);
+  const byRoom = new Map();
+  participants.forEach((p) => {
+    if (!byRoom.has(p.room_name)) byRoom.set(p.room_name, []);
+    byRoom.get(p.room_name).push({
+      id: p.id,
+      roomName: p.room_name,
+      participantName: p.participant_name,
+      participantEmail: p.participant_email || '',
+      joinedAt: p.joined_at || '',
+      leftAt: p.left_at || ''
+    });
+  });
+  res.json(calls.map((c) => formatVideoCall(c, byRoom.get(c.room_name) || [])));
+});
+
+app.post('/api/meetings', requireAuth, async (req, res) => {
+  const b = req.body || {};
+  const roomName = String(b.roomName || `SYN-Meet-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+  const title = String(b.title || `Sync Meeting (${roomName})`).trim();
+  const isScheduled = Boolean(b.scheduledDate && b.scheduledTime);
+  const status = isScheduled ? `scheduled for ${b.scheduledDate} ${b.scheduledTime}` : 'active';
+  const invitedMembers = Array.isArray(b.invitedMembers) ? b.invitedMembers.map((s) => String(s).trim()).filter(Boolean) : [];
+  const invitedEmails = Array.isArray(b.invitedEmails) ? b.invitedEmails.map((s) => String(s).trim()).filter(Boolean) : [];
+  const externalRaw = b.externalEmails ?? b.externalGuests;
+  const externalEmails = Array.isArray(externalRaw)
+    ? externalRaw.map((s) => String(s).trim()).filter(Boolean)
+    : String(externalRaw || '').split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+
+  const id = `vc-${Date.now()}`;
+  const allInviteNames = Array.from(new Set([...invitedMembers, ...invitedEmails]));
+  await execute(
+    `INSERT INTO video_calls (id, room_name, title, host_id, host_name, status, scheduled_date, scheduled_time, invited_members_json, external_emails_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, roomName, title, req.user.id, req.user.name, status,
+      b.scheduledDate || '', b.scheduledTime || '',
+      JSON.stringify(allInviteNames), JSON.stringify(externalEmails)
+    ]
+  );
+
+  // Create in-app notifications for invited internal employees (match by email or name)
+  if (allInviteNames.length > 0) {
+    const allUsers = await queryAll('SELECT id, name, email FROM users');
+    const userByKey = new Map();
+    allUsers.forEach((u) => {
+      if (u.name) userByKey.set(String(u.name).trim().toLowerCase(), u);
+      if (u.email) userByKey.set(String(u.email).trim().toLowerCase(), u);
+    });
+    const notifiedUserIds = new Set();
+    for (const target of allInviteNames) {
+      const targetUser = userByKey.get(target.toLowerCase());
+      const dedupeKey = targetUser?.id || target.toLowerCase();
+      if (notifiedUserIds.has(dedupeKey)) continue;
+      notifiedUserIds.add(dedupeKey);
+      await execute(
+        `INSERT INTO notifications (id, user_id, user_name, title, message, link)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          `notif-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          targetUser?.id || '',
+          targetUser?.name || target,
+          `Meeting Invite: ${title}`,
+          `${req.user.name} invited you to ${isScheduled ? `a meeting on ${b.scheduledDate} at ${b.scheduledTime}` : 'an instant video call'}.`,
+          `/video-call/${roomName}`
+        ]
+      );
+    }
+  }
+
+  // Email external guests if provided & mailer is configured
+  let emailResult = { sent: false };
+  if (externalEmails.length > 0) {
+    const origin = b.appOrigin || req.headers.origin || 'https://dashboard-synchronus.vercel.app';
+    const joinLink = `${origin.replace(/\/$/, '')}/join/${encodeURIComponent(roomName)}`;
+    try {
+      emailResult = await sendMail({
+        to: externalEmails,
+        subject: `Video Meeting Invite: ${title} (${req.user.name})`,
+        text: `Hi,\n\n${req.user.name} has invited you to join "${title}"${isScheduled ? ` scheduled for ${b.scheduledDate} at ${b.scheduledTime}` : ''}.\n\nJoin Meeting: ${joinLink}\n`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #12131d; color: #f4f4f5; padding: 24px; border-radius: 16px;">
+            <h2 style="margin: 0 0 8px 0; color: #ffffff;">${title}</h2>
+            <p style="font-size: 13px; color: #a1a1aa; margin: 0 0 18px 0;">
+              <strong>${req.user.name}</strong> invited you to ${isScheduled ? `a meeting on <strong>${b.scheduledDate}</strong> at <strong>${b.scheduledTime}</strong>` : 'an instant video meeting'}.
+            </p>
+            <a href="${joinLink}" style="display:inline-block; padding: 12px 22px; border-radius: 999px; background: #4f46e5; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 13px;">
+              Join Video Meeting
+            </a>
+            <p style="margin: 16px 0 0 0; font-size: 11px; color: #71717a;">Or open: ${joinLink}</p>
+          </div>
+        `
+      });
+    } catch (err) {
+      emailResult = { sent: false, error: err.message };
+    }
+  }
+
+  await logAudit({ actor: req.user, action: 'MEETING_CREATED', entityType: 'MEETING', entityId: id, details: `${title} (${roomName}) • ${status}` });
+  broadcastEvent('data_changed', { entity: 'meetings' });
+
+  const created = await queryOne('SELECT * FROM video_calls WHERE id = ?', [id]);
+  res.status(201).json({ ...formatVideoCall(created, []), emailResult });
+});
+
+app.patch('/api/meetings/:id/end', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM video_calls WHERE id = ? OR room_name = ?', [id, id]);
+  if (!existing) return res.status(404).json({ error: 'Meeting not found' });
+
+  const nowIso = new Date().toISOString();
+  await execute(`UPDATE video_calls SET status = 'ended', ended_at = ? WHERE id = ?`, [nowIso, existing.id]);
+  await logAudit({ actor: req.user, action: 'MEETING_ENDED', entityType: 'MEETING', entityId: existing.id, details: `Ended ${existing.title} (${existing.room_name})` });
+  broadcastEvent('data_changed', { entity: 'meetings' });
+
+  const updated = await queryOne('SELECT * FROM video_calls WHERE id = ?', [existing.id]);
+  res.json(formatVideoCall(updated, []));
+});
+
+app.delete('/api/meetings/:id', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM video_calls WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Meeting not found' });
+  await execute('DELETE FROM meeting_participants WHERE room_name = ?', [existing.room_name]);
+  await execute('DELETE FROM video_calls WHERE id = ?', [id]);
+  broadcastEvent('data_changed', { entity: 'meetings' });
+  res.json({ ok: true });
+});
+
+app.get('/api/meetings/:roomName/token', requireAuth, async (req, res) => {
+  const { roomName } = req.params;
+  const jaasTenant = (process.env.JAAS_TENANT || process.env.VITE_JAAS_TENANT || '').trim();
+  const jaasKid = (process.env.JAAS_KID || '').trim();
+  const jaasPrivateKey = (process.env.JAAS_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim();
+
+  if (!jaasTenant || !jaasKid || !jaasPrivateKey) {
+    return res.json({ jwt: null });
+  }
+
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: jaasKid, typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({
+      aud: 'jitsi',
+      iss: 'chat',
+      sub: jaasTenant,
+      room: roomName || '*',
+      iat: now,
+      nbf: now - 10,
+      exp: now + 7200,
+      context: {
+        user: {
+          id: req.user.id,
+          name: req.user.name,
+          email: req.user.email || '',
+          moderator: req.user.role === 'ADMIN' ? 'true' : 'false'
+        },
+        features: {
+          livestreaming: req.user.role === 'ADMIN' ? 'true' : 'false',
+          recording: req.user.role === 'ADMIN' ? 'true' : 'false',
+          transcription: 'false',
+          'outbound-call': 'false'
+        }
+      }
+    })).toString('base64url');
+
+    const signingInput = `${header}.${payload}`;
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(signingInput);
+    const signature = signer.sign(jaasPrivateKey).toString('base64url');
+    res.json({ jwt: `${signingInput}.${signature}` });
+  } catch (err) {
+    console.error('JaaS JWT sign error:', err.message);
+    res.json({ jwt: null });
+  }
+});
+
+app.post('/api/meetings/:roomName/join', requireAuth, async (req, res) => {
+  const { roomName } = req.params;
+  const participantName = req.body?.participantName || req.user.name;
+  const participantEmail = req.body?.participantEmail || req.user.email || '';
+  const id = `mp-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  await execute(
+    `INSERT INTO meeting_participants (id, room_name, participant_name, participant_email, joined_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [id, roomName, participantName, participantEmail, new Date().toISOString()]
+  );
+  broadcastEvent('data_changed', { entity: 'meetings' });
+  res.status(201).json({ id, roomName, participantName, participantEmail });
+});
+
+app.post('/api/meetings/:roomName/leave', requireAuth, async (req, res) => {
+  const { roomName } = req.params;
+  const participantName = req.body?.participantName || req.user.name;
+  const latest = await queryOne(
+    `SELECT id FROM meeting_participants
+     WHERE room_name = ? AND lower(participant_name) = lower(?) AND (left_at IS NULL OR left_at = '')
+     ORDER BY joined_at DESC LIMIT 1`,
+    [roomName, participantName]
+  );
+  if (latest) {
+    await execute(`UPDATE meeting_participants SET left_at = ? WHERE id = ?`, [new Date().toISOString(), latest.id]);
+    broadcastEvent('data_changed', { entity: 'meetings' });
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/notifications/read-all', requireAuth, async (req, res) => {
+  await execute(
+    `UPDATE notifications SET is_read = 1 WHERE user_id = ? OR lower(user_name) = lower(?)`,
+    [req.user.id, req.user.name]
+  );
+  broadcastEvent('data_changed', { entity: 'notifications' });
   res.json({ ok: true });
 });
 
