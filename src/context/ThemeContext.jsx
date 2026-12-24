@@ -10,6 +10,12 @@ export const THEME_TEMPLATES = [
     swatches: ['#100e1b', '#1d1c2c', '#6366f1']
   },
   {
+    id: 'ios-glass',
+    name: 'iOS Liquid Glass',
+    subtitle: 'OLED depth, smoked glass & specular rims',
+    swatches: ['#030408', '#1c1c22', '#0a84ff']
+  },
+  {
     id: 'fluenta-light',
     name: 'Fluenta Light',
     subtitle: 'Crisp studio white & cool slate',
@@ -28,6 +34,8 @@ export const THEME_TEMPLATES = [
     swatches: ['#2b1d17', '#ebe5dc', '#faf6f0']
   }
 ];
+
+const DARK_TEMPLATES = new Set(['fluenta-dark', 'ios-glass']);
 
 export const ThemeProvider = ({ children }) => {
   const themeMode = 'fluenta';
@@ -50,7 +58,7 @@ export const ThemeProvider = ({ children }) => {
     if (!THEME_TEMPLATES.some((t) => t.id === nextId)) return;
     setThemeTemplateState(nextId);
     localStorage.setItem('app_theme_template', nextId);
-    if (nextId !== 'fluenta-dark') {
+    if (!DARK_TEMPLATES.has(nextId)) {
       setLastLightTemplate(nextId);
       localStorage.setItem('app_last_light_template', nextId);
       localStorage.setItem('app_fluenta_theme', 'light');
@@ -66,7 +74,7 @@ export const ThemeProvider = ({ children }) => {
     root.classList.add('theme-fluenta');
     root.setAttribute('data-theme-template', themeTemplate);
 
-    if (themeTemplate === 'fluenta-dark') {
+    if (DARK_TEMPLATES.has(themeTemplate)) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
@@ -74,10 +82,10 @@ export const ThemeProvider = ({ children }) => {
   }, [themeTemplate]);
 
   const toggleFluentaDark = () => {
-    setThemeTemplate(themeTemplate === 'fluenta-dark' ? lastLightTemplate : 'fluenta-dark');
+    setThemeTemplate(DARK_TEMPLATES.has(themeTemplate) ? lastLightTemplate : 'fluenta-dark');
   };
 
-  const isDark = themeTemplate === 'fluenta-dark';
+  const isDark = DARK_TEMPLATES.has(themeTemplate);
   const fluentaTheme = isDark ? 'dark' : 'light';
 
   return (

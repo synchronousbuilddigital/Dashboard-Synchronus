@@ -1168,6 +1168,7 @@ app.post('/api/tasks', requireAuth, requirePermission('manage_tasks'), async (re
 
   await logAudit({ actor: req.user, action: 'TASK_CREATED', entityType: 'TASK', entityId: id, details: `${code}: ${b.title} -> ${primaryAssignee}` });
   broadcastEvent('data_changed', { entity: 'tasks' });
+  checkAndSendDueTaskReminders(true).catch(() => {});
 
   const row = await queryOne('SELECT * FROM tasks WHERE id = ?', [id]);
   res.status(201).json(await formatTask(row));
@@ -1225,6 +1226,7 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
 
   await logAudit({ actor: req.user, action: 'TASK_UPDATED', entityType: 'TASK', entityId: id, details: `Updated ${existing.code} (${column})` });
   broadcastEvent('data_changed', { entity: 'tasks' });
+  checkAndSendDueTaskReminders(true).catch(() => {});
 
   const updated = await queryOne('SELECT * FROM tasks WHERE id = ?', [id]);
   res.json(await formatTask(updated));

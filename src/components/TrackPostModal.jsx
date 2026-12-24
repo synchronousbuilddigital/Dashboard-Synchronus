@@ -1,12 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { X, Calendar, Clock } from 'lucide-react';
 import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
-export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
-  const { isDark } = useTheme();
+const FALLBACK_BRANDS = ['BoxFox', 'Bworth', 'Closet rush', 'EyeLoveYou', 'Rym', 'Synchronous', 'Vegavruddhi'];
 
-  const [company, setCompany] = useState('BoxFox');
+export default function TrackPostModal({ isOpen, onClose, onAddPost, brands = [] }) {
+  const { isDark } = useTheme();
+  const brandOptions = brands.length > 0 ? brands : FALLBACK_BRANDS;
+
+  const [company, setCompany] = useState(brandOptions[0] || '');
+  useEffect(() => {
+    if (isOpen && brandOptions.length > 0 && !brandOptions.includes(company)) {
+      setCompany(brandOptions[0]);
+    }
+  }, [isOpen, brandOptions, company]);
   const [contentId, setContentId] = useState('SYN50');
   const [scheduledDate, setScheduledDate] = useState(() => getLocalIsoDate());
   const [postType, setPostType] = useState('STATIC');
@@ -96,13 +104,9 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
                   isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                 }`}
               >
-                <option value="BoxFox">BoxFox</option>
-                <option value="Bworth">Bworth</option>
-                <option value="Closet rush">Closet rush</option>
-                <option value="EyeLoveYou">EyeLoveYou</option>
-                <option value="Rym">Rym</option>
-                <option value="Synchronous">Synchronous</option>
-                <option value="Vegavruddhi">Vegavruddhi</option>
+                {brandOptions.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
               </select>
             </div>
 

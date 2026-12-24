@@ -3,7 +3,7 @@ import { useTheme } from '../context/ThemeContext';
 import { X } from 'lucide-react';
 import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
-export default function AddCampaignModal({ isOpen, onClose, onSaveCampaign, editCampaign = null }) {
+export default function AddCampaignModal({ isOpen, onClose, onSaveCampaign, editCampaign = null, brands = [] }) {
   const { isDark } = useTheme();
 
   const defaultForm = {

@@ -10,9 +10,12 @@ import {
   Users,
   CheckCheck,
   LogIn,
-  LogOut
+  LogOut,
+  FileSpreadsheet,
+  Download
 } from 'lucide-react';
 import { getLocalIsoDate } from './DatePickerField';
+import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
 
 function getIstHour() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -64,7 +67,13 @@ export default function AttendanceMonSatView({
   const [selectedDate, setSelectedDate] = useState(() =>
     isTodaySunday ? addDaysIso(getMondayOfWeek(todayIso), 5) : todayIso
   );
-  const [viewMode, setViewMode] = useState('daily'); // 'daily' | 'weekly'
+  const [viewMode, setViewMode] = useState('daily'); // 'daily' | 'weekly' | 'excel'
+  const [excelMonth, setExcelMonth] = useState(() => todayObj.getMonth()); // 0..11
+
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
 
   // Build Monday..Saturday (6 working days)
   const weekDays = useMemo(() => {
@@ -161,6 +170,65 @@ export default function AttendanceMonSatView({
   };
 
   const selectedYear = Number(selectedDate.slice(0, 4)) || todayObj.getFullYear();
+  const excelFmt = useExcelFormatting(`attendance_${selectedYear}_${excelMonth}`);
+
+  // Build every day in the selected month/year for Excel View
+  const monthDays = useMemo(() => {
+    const daysInMonth = new Date(selectedYear, excelMonth + 1, 0).getDate();
+    const list = [];
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const d = new Date(selectedYear, excelMonth, day, 12, 0, 0);
+      const dow = d.getDay();
+      const iso = `${selectedYear}-${String(excelMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      list.push({
+        day,
+        iso,
+        shortDow: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][dow],
+        isSunday: dow === 0
+      });
+    }
+    return list;
+  }, [selectedYear, excelMonth]);
+
+  const exportMonthlyCsv = () => {
+    const workingDays = monthDays.filter((d) => !d.isSunday);
+    const header = [
+      '#',
+      'Employee',
+      'Department',
+      ...monthDays.map((d) => `${d.day}-${d.shortDow}`),
+      'Present',
+      'Leave',
+      'Absent',
+      'Attendance %'
+    ];
+    const rows = filteredRoster.map((row, idx) => {
+      let p = 0;
+      let l = 0;
+      let a = 0;
+      const cells = monthDays.map((d) => {
+        if (d.isSunday) return 'OFF';
+        const st = getStatusFor(row, d.iso).status;
+        if (st === 'PRESENT') { p += 1; return 'P'; }
+        if (st === 'ON LEAVE') { l += 1; return 'L'; }
+        a += 1;
+        return 'A';
+      });
+      const pct = workingDays.length > 0 ? Math.round((p / workingDays.length) * 100) : 0;
+      return [idx + 1, row.name, row.department, ...cells, p, l, a, `${pct}%`];
+    });
+    const escapeCsv = (val) => `"${String(val).replace(/"/g, '""')}"`;
+    const csv = [header, ...rows].map((r) => r.map(escapeCsv).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Attendance_${monthNames[excelMonth]}_${selectedYear}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
   const availableYears = useMemo(() => {
     const base = todayObj.getFullYear();
     return [base - 1, base, base + 1, base + 2];
@@ -224,6 +292,16 @@ export default function AttendanceMonSatView({
             >
               <Table2 className="w-3.5 h-3.5" />
               <span>Mon–Sat Sheet</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('excel')}
+              className={`px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5 transition-all ${
+                viewMode === 'excel' ? activePill : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Excel View</span>
             </button>
           </div>
 
@@ -617,6 +695,233 @@ export default function AttendanceMonSatView({
                   );
                 })}
               </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================== */}
+      {/* VIEW 3: MONTHLY EXCEL SPREADSHEET VIEW              */}
+      {/* =================================================== */}
+      {viewMode === 'excel' && (
+        <div className={`rounded-3xl border overflow-hidden ${cardSurface}`}>
+          <div className={`px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 ${
+            isDark ? 'border-white/10 bg-white/[0.02]' : 'border-zinc-200 bg-zinc-50'
+          }`}>
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                <FileSpreadsheet className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold">
+                  Attendance Register — {monthNames[excelMonth]} {selectedYear}
+                </h2>
+                <p className="text-[11px] text-zinc-400">
+                  Excel grid view • P = Present, L = Leave, A = Absent, OFF = Sunday{canManageAttendance ? ' • Click any cell to toggle' : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={excelMonth}
+                onChange={(e) => setExcelMonth(Number(e.target.value))}
+                aria-label="Select Month"
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border outline-none cursor-pointer ${
+                  isDark ? 'bg-[#13141c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                }`}
+              >
+                {monthNames.map((mn, i) => (
+                  <option key={mn} value={i}>{mn}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={exportMonthlyCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Excel (.csv)</span>
+              </button>
+            </div>
+          </div>
+
+          <ExcelFormatToolbar fmt={excelFmt} isDark={isDark} />
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[11px] font-mono">
+              <thead>
+                <tr className={isDark ? 'bg-[#11131a] text-zinc-300' : 'bg-zinc-100 text-zinc-700'}>
+                  <th className={`sticky left-0 z-20 px-2.5 py-2 border-b border-r text-center w-9 ${isDark ? 'bg-[#11131a] border-white/10' : 'bg-zinc-100 border-zinc-300'}`}>#</th>
+                  <th
+                    onClick={() => excelFmt.selectCol('employee', 'Column: Employee')}
+                    style={excelFmt.getStyle(null, 'employee')}
+                    title="Click to select Employee column"
+                    className={`sticky left-9 z-20 px-3 py-2 border-b border-r text-left min-w-[140px] font-sans cursor-pointer ${isDark ? 'bg-[#11131a] border-white/10' : 'bg-zinc-100 border-zinc-300'} ${excelFmt.isColSelected('employee') ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                  >
+                    Employee
+                  </th>
+                  {monthDays.map((d) => (
+                    <th
+                      key={d.iso}
+                      onClick={() => excelFmt.selectCol(d.iso, `Column: ${d.day} ${d.shortDow}`)}
+                      style={excelFmt.getStyle(null, d.iso)}
+                      title={`Click to select column ${d.day} ${d.shortDow}`}
+                      className={`px-1 py-1.5 border-b border-r text-center min-w-[30px] cursor-pointer ${
+                        isDark ? 'border-white/10' : 'border-zinc-300'
+                      } ${
+                        d.isSunday
+                          ? isDark ? 'bg-white/[0.04] text-zinc-500' : 'bg-zinc-200/70 text-zinc-500'
+                          : d.iso === todayIso
+                          ? 'bg-indigo-600 text-white'
+                          : ''
+                      } ${excelFmt.isColSelected(d.iso) ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                    >
+                      <div className="font-black leading-none">{d.day}</div>
+                      <div className="text-[9px] opacity-75 mt-0.5">{d.shortDow}</div>
+                    </th>
+                  ))}
+                  <th
+                    onClick={() => excelFmt.selectCol('sum_p', 'Column: Present')}
+                    style={excelFmt.getStyle(null, 'sum_p')}
+                    className={`px-2.5 py-2 border-b border-r text-center text-emerald-400 cursor-pointer ${isDark ? 'border-white/10' : 'border-zinc-300'} ${excelFmt.isColSelected('sum_p') ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                  >P</th>
+                  <th
+                    onClick={() => excelFmt.selectCol('sum_l', 'Column: Leave')}
+                    style={excelFmt.getStyle(null, 'sum_l')}
+                    className={`px-2.5 py-2 border-b border-r text-center text-blue-400 cursor-pointer ${isDark ? 'border-white/10' : 'border-zinc-300'} ${excelFmt.isColSelected('sum_l') ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                  >L</th>
+                  <th
+                    onClick={() => excelFmt.selectCol('sum_a', 'Column: Absent')}
+                    style={excelFmt.getStyle(null, 'sum_a')}
+                    className={`px-2.5 py-2 border-b border-r text-center text-rose-400 cursor-pointer ${isDark ? 'border-white/10' : 'border-zinc-300'} ${excelFmt.isColSelected('sum_a') ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                  >A</th>
+                  <th
+                    onClick={() => excelFmt.selectCol('sum_pct', 'Column: %')}
+                    style={excelFmt.getStyle(null, 'sum_pct')}
+                    className={`px-3 py-2 border-b text-right cursor-pointer ${isDark ? 'border-white/10' : 'border-zinc-300'} ${excelFmt.isColSelected('sum_pct') ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                  >%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRoster.map((row, idx) => {
+                  let pCount = 0;
+                  let lCount = 0;
+                  let aCount = 0;
+                  const workingCount = monthDays.filter((d) => !d.isSunday).length;
+                  const rowSelected = excelFmt.isRowSelected(row.id);
+
+                  return (
+                    <tr
+                      key={row.id}
+                      style={excelFmt.getStyle(row.id, null)}
+                      className={`${isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-zinc-50'} ${rowSelected ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                    >
+                      <td
+                        onClick={() => excelFmt.selectRow(row.id, `Row #${idx + 1}: ${row.name}`)}
+                        style={excelFmt.getStyle(row.id, 'index')}
+                        title="Click to select whole row"
+                        className={`sticky left-0 z-10 px-2.5 py-2 border-b border-r text-center cursor-pointer font-bold ${isDark ? 'bg-[#14171d] border-white/10 text-zinc-400' : 'bg-white border-zinc-200 text-zinc-500'} ${rowSelected ? 'bg-indigo-600 text-white' : ''}`}
+                      >
+                        {idx + 1}
+                      </td>
+                      <td
+                        style={excelFmt.getStyle(row.id, 'employee')}
+                        className={`sticky left-9 z-10 px-3 py-2 border-b border-r font-sans ${isDark ? 'bg-[#14171d] border-white/10' : 'bg-white border-zinc-200'}`}
+                      >
+                        <div className="font-bold text-xs whitespace-nowrap">{row.name}</div>
+                        <div className="text-[9px] opacity-65 truncate max-w-[125px]">{row.department}</div>
+                      </td>
+
+                      {monthDays.map((d) => {
+                        if (d.isSunday) {
+                          return (
+                            <td
+                              key={d.iso}
+                              style={excelFmt.getStyle(row.id, d.iso)}
+                              className={`border-b border-r text-center text-[8px] font-bold ${
+                                isDark ? 'bg-white/[0.03] border-white/10 text-zinc-600' : 'bg-zinc-100 border-zinc-200 text-zinc-400'
+                              }`}
+                            >
+                              -
+                            </td>
+                          );
+                        }
+                        const st = getStatusFor(row, d.iso).status;
+                        if (st === 'PRESENT') pCount += 1;
+                        else if (st === 'ON LEAVE') lCount += 1;
+                        else aCount += 1;
+
+                        const locked = !canManageAttendance && (d.iso !== todayIso || isOnApprovedLeave(row.name, d.iso) || st === 'ON LEAVE');
+                        const cellStyle = excelFmt.getStyle(row.id, d.iso);
+                        const hasCustomBg = Boolean(cellStyle.backgroundColor);
+
+                        return (
+                          <td
+                            key={d.iso}
+                            style={cellStyle}
+                            className={`border-b border-r p-0 text-center ${isDark ? 'border-white/10' : 'border-zinc-200'}`}
+                          >
+                            <button
+                              type="button"
+                              disabled={locked}
+                              onClick={() => cycleStatus(row, d.iso)}
+                              title={`${row.name} (${d.iso}): ${st}${locked ? '' : ' — click to toggle'}`}
+                              className={`w-full h-8 text-[10px] transition-colors disabled:cursor-default ${
+                                hasCustomBg
+                                  ? 'bg-transparent'
+                                  : st === 'PRESENT'
+                                  ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 font-black'
+                                  : st === 'ON LEAVE'
+                                  ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 font-black'
+                                  : 'bg-rose-500/12 text-rose-400/90 hover:bg-rose-500/25 font-black'
+                              }`}
+                            >
+                              {st === 'PRESENT' ? 'P' : st === 'ON LEAVE' ? 'L' : 'A'}
+                            </button>
+                          </td>
+                        );
+                      })}
+
+                      <td style={excelFmt.getStyle(row.id, 'sum_p')} className={`px-2.5 py-2 border-b border-r text-center font-black text-emerald-400 ${isDark ? 'border-white/10' : 'border-zinc-200'}`}>{pCount}</td>
+                      <td style={excelFmt.getStyle(row.id, 'sum_l')} className={`px-2.5 py-2 border-b border-r text-center font-black text-blue-400 ${isDark ? 'border-white/10' : 'border-zinc-200'}`}>{lCount}</td>
+                      <td style={excelFmt.getStyle(row.id, 'sum_a')} className={`px-2.5 py-2 border-b border-r text-center font-black text-rose-400 ${isDark ? 'border-white/10' : 'border-zinc-200'}`}>{aCount}</td>
+                      <td style={excelFmt.getStyle(row.id, 'sum_pct')} className={`px-3 py-2 border-b text-right font-black ${
+                        workingCount > 0 && Math.round((pCount / workingCount) * 100) >= 75 ? 'text-emerald-400' : 'text-amber-400'
+                      } ${isDark ? 'border-white/10' : 'border-zinc-200'}`}>
+                        {workingCount > 0 ? Math.round((pCount / workingCount) * 100) : 0}%
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className={`font-bold ${isDark ? 'bg-[#11131a] text-zinc-300' : 'bg-zinc-100 text-zinc-700'}`}>
+                  <td className={`sticky left-0 z-10 border-r px-2 py-2 ${isDark ? 'bg-[#11131a] border-white/10' : 'bg-zinc-100 border-zinc-300'}`} />
+                  <td className={`sticky left-9 z-10 border-r px-3 py-2 font-sans text-[10px] uppercase tracking-wider ${isDark ? 'bg-[#11131a] border-white/10' : 'bg-zinc-100 border-zinc-300'}`}>
+                    Daily Present
+                  </td>
+                  {monthDays.map((d) => {
+                    if (d.isSunday) {
+                      return (
+                        <td key={d.iso} className={`border-r text-center text-[9px] text-zinc-500 ${isDark ? 'border-white/10' : 'border-zinc-300'}`}>
+                          -
+                        </td>
+                      );
+                    }
+                    const pDay = filteredRoster.filter((r) => getStatusFor(r, d.iso).status === 'PRESENT').length;
+                    return (
+                      <td key={d.iso} className={`border-r text-center text-[10px] ${pDay > 0 ? 'text-emerald-400 font-black' : 'text-zinc-500'} ${isDark ? 'border-white/10' : 'border-zinc-300'}`}>
+                        {pDay}
+                      </td>
+                    );
+                  })}
+                  <td colSpan={4} className="px-3 py-2 text-right text-[10px] text-zinc-400">
+                    {filteredRoster.length} staff • {monthDays.filter((d) => !d.isSunday).length} working days
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>

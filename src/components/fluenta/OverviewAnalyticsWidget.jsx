@@ -23,9 +23,9 @@ export default function OverviewAnalyticsWidget({
     }
   }, [allowedViews, defaultView, view]);
 
-  const cardSurface = isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5';
-  const subSurface = isDark ? 'bg-[#13141c] border-white/5' : 'bg-zinc-50 border-zinc-200';
-  const activeTabCls = isDark ? 'bg-white text-zinc-950 font-bold shadow-sm' : 'bg-[#19181d] text-white font-bold shadow-sm';
+  const cardSurface = isDark ? 'bg-[#141414] border-[#242424]' : 'bg-white border-black/5';
+  const subSurface = isDark ? 'bg-[#0F0F0F] border-[#222222]' : 'bg-zinc-50 border-zinc-200';
+  const activeTabCls = isDark ? 'bg-[#E04F26] text-[#F7F4EE] font-bold shadow-sm' : 'bg-[#19181d] text-white font-bold shadow-sm';
 
   // 1. Ads & Revenue Analytics
   const adsData = useMemo(() => {
@@ -166,17 +166,17 @@ export default function OverviewAnalyticsWidget({
               <div className="text-[10px] font-bold uppercase text-zinc-400">Platform Split</div>
               <div className="flex items-center gap-3 mt-1 text-xs font-mono font-bold">
                 {Object.entries(adsData.byPlatform).map(([plat, st]) => (
-                  <span key={plat} className={plat === 'Google' ? 'text-emerald-400' : 'text-indigo-400'}>
+                  <span key={plat} className={plat === 'Google' ? (isDark ? 'text-[#8E96A0]' : 'text-emerald-400') : (isDark ? 'text-[#E04F26]' : 'text-blue-400')}>
                     {plat}: ₹{st.spend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                   </span>
                 ))}
               </div>
-              <div className="w-full h-2 rounded-full overflow-hidden flex mt-2 bg-zinc-800/40">
+              <div className="w-full h-1.5 rounded-full overflow-hidden flex mt-2 bg-white/[0.06]">
                 {Object.entries(adsData.byPlatform).map(([plat, st], idx) => (
                   <div
                     key={plat}
                     style={{ width: `${(st.spend / Math.max(1, adsData.totalSpend)) * 100}%` }}
-                    className={plat === 'Google' ? 'bg-emerald-500' : plat === 'Meta' ? 'bg-indigo-500' : ['bg-amber-500', 'bg-purple-500'][idx % 2]}
+                    className={plat === 'Google' ? 'bg-emerald-500/85' : plat === 'Meta' ? 'bg-blue-500' : ['bg-zinc-400', 'bg-sky-500'][idx % 2]}
                   />
                 ))}
               </div>
@@ -199,7 +199,7 @@ export default function OverviewAnalyticsWidget({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('Campaigns / Ads')}
-                  className="text-indigo-400 hover:underline flex items-center gap-1 normal-case"
+                  className="text-blue-400 hover:underline flex items-center gap-1 normal-case"
                 >
                   <span>Open Full Campaigns &amp; Graphs</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -218,7 +218,7 @@ export default function OverviewAnalyticsWidget({
                   <div className="flex items-center justify-between text-xs gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                        c.platform === 'Google' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-indigo-500/15 text-indigo-400'
+                        c.platform === 'Google' ? 'bg-emerald-500/12 text-emerald-400' : 'bg-blue-500/12 text-blue-400'
                       }`}>
                         {c.platform}
                       </span>
@@ -232,10 +232,10 @@ export default function OverviewAnalyticsWidget({
                       )}
                     </span>
                   </div>
-                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-white/5' : 'bg-zinc-200'}`}>
+                  <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-white/[0.06]' : 'bg-zinc-200'}`}>
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
-                        c.platform === 'Google' ? 'bg-emerald-500' : 'bg-indigo-500'
+                        c.platform === 'Google' ? 'bg-emerald-500/80' : 'bg-blue-500'
                       }`}
                       style={{ width: `${pct}%` }}
                     />

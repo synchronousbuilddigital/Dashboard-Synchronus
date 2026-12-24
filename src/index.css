@@ -6,6 +6,7 @@
   * {
     box-sizing: border-box;
   }
+
   body {
     background-color: #050507;
     color: #ffffff;
@@ -17,10 +18,102 @@
   }
 }
 
-/* State-of-the-art SaaS surface utilities */
+/* State-of-the-art SaaS surface utilities (Leica Darkroom) */
 .saas-card-dark {
-  background: linear-gradient(180deg, rgba(28, 28, 42, 0.92) 0%, rgba(20, 20, 31, 0.96) 100%);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, #161616 0%, #121212 100%);
+  box-shadow: inset 0 1px 0 0 rgba(240, 236, 227, 0.055), 0 16px 36px -14px rgba(0, 0, 0, 0.72);
+}
+
+/* =================================================== */
+/* THEME: LEICA DARKROOM (Carbon & Signal Vermilion)   */
+/* =================================================== */
+html[data-theme-template="fluenta-dark"] body {
+  background-color: #070707;
+  color: #f0ece3;
+}
+
+/* Subtle analog film-grain texture on darkroom canvas */
+html[data-theme-template="fluenta-dark"] .paper-canvas,
+html[data-theme-template="fluenta-dark"] .bg-\[\#0B0C0E\] {
+  background-color: #0c0c0c !important;
+  background-image:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.038'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% -10%, rgba(240, 236, 227, 0.03), transparent 55%) !important;
+  color: #f0ece3 !important;
+}
+
+/* Machined industrial cards & crisp borders */
+html[data-theme-template="fluenta-dark"] .bg-\[\#14171B\],
+html[data-theme-template="fluenta-dark"] .bg-\[\#1d1c2c\] {
+  background-color: #141414 !important;
+  border-color: #242424 !important;
+  box-shadow: inset 0 1px 0 rgba(240, 236, 227, 0.05), 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme-template="fluenta-dark"] .bg-\[\#101215\] {
+  background-color: #0f0f0f !important;
+  border-color: #222222 !important;
+}
+
+/* Machined top header strip */
+html[data-theme-template="fluenta-dark"] header {
+  background-color: rgba(18, 18, 18, 0.92) !important;
+  border-color: #262626 !important;
+  box-shadow: inset 0 1px 0 rgba(240, 236, 227, 0.05), 0 8px 24px -10px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* Precision industrial corner radii */
+html[data-theme-template="fluenta-dark"] .rounded-3xl {
+  border-radius: 18px !important;
+}
+
+html[data-theme-template="fluenta-dark"] .rounded-2xl {
+  border-radius: 12px !important;
+}
+
+/* Warm bone white typography & brushed aluminum muted text */
+html[data-theme-template="fluenta-dark"] .text-white,
+html[data-theme-template="fluenta-dark"] .text-zinc-100 {
+  color: #f0ece3 !important;
+}
+
+html[data-theme-template="fluenta-dark"] .text-zinc-400,
+html[data-theme-template="fluenta-dark"] .text-zinc-500 {
+  color: #8e96a0 !important;
+}
+
+/* Signal Vermilion (#E04F26) surgical accent on primary CTAs & indicators */
+html[data-theme-template="fluenta-dark"] .bg-\[\#2563EB\],
+html[data-theme-template="fluenta-dark"] .bg-\[\#635BFF\] {
+  background-color: #e04f26 !important;
+  color: #f7f4ee !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(224, 79, 38, 0.25) !important;
+}
+
+html[data-theme-template="fluenta-dark"] .bg-\[\#2563EB\]:hover {
+  background-color: #c9431f !important;
+}
+
+html[data-theme-template="fluenta-dark"] .text-blue-400,
+html[data-theme-template="fluenta-dark"] .text-indigo-400,
+html[data-theme-template="fluenta-dark"] .text-purple-500 {
+  color: #e04f26 !important;
+}
+
+/* Signal Vermilion & Brushed Aluminum bars */
+html[data-theme-template="fluenta-dark"] .bg-blue-500,
+html[data-theme-template="fluenta-dark"] .bg-indigo-500 {
+  background-color: #e04f26 !important;
+}
+
+html[data-theme-template="fluenta-dark"] .bg-emerald-500\/85,
+html[data-theme-template="fluenta-dark"] .bg-emerald-500\/80 {
+  background-color: #8e96a0 !important;
+}
+
+html[data-theme-template="fluenta-dark"] .motion-click-ripple {
+  border-color: rgba(224, 79, 38, 0.6) !important;
+  background: radial-gradient(circle, rgba(224, 79, 38, 0.18) 0%, transparent 70%) !important;
 }
 
 .saas-card-light {
@@ -37,6 +130,7 @@
   0% {
     clip-path: circle(0% at var(--click-x, 50%) var(--click-y, 95%));
   }
+
   100% {
     clip-path: circle(160% at var(--click-x, 50%) var(--click-y, 95%));
   }
@@ -44,23 +138,19 @@
 
 /* Striped pattern for charts and bars */
 .bg-stripes {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.08),
-    rgba(255, 255, 255, 0.08) 4px,
-    transparent 4px,
-    transparent 8px
-  );
+  background-image: repeating-linear-gradient(-45deg,
+      rgba(255, 255, 255, 0.08),
+      rgba(255, 255, 255, 0.08) 4px,
+      transparent 4px,
+      transparent 8px);
 }
 
 .bg-stripes-orange {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 90, 31, 0.3),
-    rgba(255, 90, 31, 0.3) 4px,
-    transparent 4px,
-    transparent 8px
-  );
+  background-image: repeating-linear-gradient(-45deg,
+      rgba(255, 90, 31, 0.3),
+      rgba(255, 90, 31, 0.3) 4px,
+      transparent 4px,
+      transparent 8px);
 }
 
 /* Custom smooth scrollbar */
@@ -86,44 +176,213 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
 
 /* =================================================== */
-/* THEME TEMPLATE 3: PAPER PLANNER (Warm Editorial)    */
+/* THEME TEMPLATE 3: PAPER PLANNER (Forest Ink)        */
+/* Scoped strictly to paper-planner; Fluenta untouched */
 /* =================================================== */
 html[data-theme-template="paper-planner"] body {
-  background-color: #f6f4ef;
-  color: #24211d;
+  background-color: #ded7c6;
+  color: #1f1b16;
 }
 
+/* Cream paper canvas with subtle Moleskine dot-grid */
 html[data-theme-template="paper-planner"] .paper-canvas {
-  background-color: #f6f4ef !important;
-  color: #24211d !important;
+  background-color: #f4efe6 !important;
+  background-image: radial-gradient(rgba(122, 111, 93, 0.24) 0.9px, transparent 0.9px) !important;
+  background-size: 18px 18px !important;
+  color: #1f1b16 !important;
 }
 
-html[data-theme-template="paper-planner"] .bg-white {
-  background-color: #fbfaf7 !important;
+/* Warm sand sidebar surface (keep outer <aside> transparent to avoid square corners) */
+html[data-theme-template="paper-planner"] aside {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
+/* Crisp cotton paper cards with editorial ink borders */
+html[data-theme-template="paper-planner"] .bg-white,
+html[data-theme-template="paper-planner"] .saas-card-light {
+  background: #fbf9f4 !important;
+  background-color: #fbf9f4 !important;
+  border-color: #d5ccb9 !important;
+  box-shadow: 0 2px 0 rgba(31, 27, 22, 0.03), 0 8px 20px rgba(31, 27, 22, 0.04) !important;
+}
+
+/* Top header bar blends like a planner tab strip */
+html[data-theme-template="paper-planner"] header {
+  background-color: #f8f4ec !important;
+  border-color: #d5ccb9 !important;
+  box-shadow: 0 1px 0 rgba(31, 27, 22, 0.04) !important;
+  backdrop-filter: none !important;
+}
+
+/* Slightly sharper stationery corners */
+html[data-theme-template="paper-planner"] .rounded-3xl {
+  border-radius: 16px !important;
+}
+
+html[data-theme-template="paper-planner"] .rounded-2xl {
+  border-radius: 12px !important;
+}
+
+/* Editorial serif headings for authentic printed planner feel */
+html[data-theme-template="paper-planner"] h1,
+html[data-theme-template="paper-planner"] h2,
+html[data-theme-template="paper-planner"] h3 {
+  font-family: Georgia, 'Cambria', 'Times New Roman', serif !important;
+  letter-spacing: -0.015em;
+  color: #1f1b16;
+}
+
+/* Borders & muted ink text */
 html[data-theme-template="paper-planner"] .border-black\/5,
 html[data-theme-template="paper-planner"] .border-black\/10,
 html[data-theme-template="paper-planner"] .border-zinc-200 {
-  border-color: #e4dfd5 !important;
+  border-color: #d5ccb9 !important;
 }
 
-html[data-theme-template="paper-planner"] .shadow-xl {
-  box-shadow: 0 4px 20px rgba(36, 33, 29, 0.045) !important;
+html[data-theme-template="paper-planner"] .bg-zinc-50,
+html[data-theme-template="paper-planner"] .bg-zinc-100 {
+  background-color: #efe9dc !important;
+  border-color: #d5ccb9 !important;
 }
 
-html[data-theme-template="paper-planner"] .text-zinc-400 {
-  color: #7c7467 !important;
+html[data-theme-template="paper-planner"] .shadow-xl,
+html[data-theme-template="paper-planner"] .shadow-lg,
+html[data-theme-template="paper-planner"] .shadow-md {
+  box-shadow: 0 4px 14px rgba(31, 27, 22, 0.06) !important;
+}
+
+html[data-theme-template="paper-planner"] .text-zinc-400,
+html[data-theme-template="paper-planner"] .text-zinc-500 {
+  color: #6b6254 !important;
+}
+
+/* Forest Ink primary accent (#26463A) replacing orange/blue/black buttons */
+html[data-theme-template="paper-planner"] .bg-orange-500,
+html[data-theme-template="paper-planner"] .bg-\[\#2563EB\],
+html[data-theme-template="paper-planner"] .bg-\[\#635BFF\],
+html[data-theme-template="paper-planner"] .bg-indigo-600 {
+  background-color: #26463a !important;
+  border-color: #1d362d !important;
+  color: #f8f6f1 !important;
+}
+
+html[data-theme-template="paper-planner"] .bg-orange-500:hover,
+html[data-theme-template="paper-planner"] .bg-\[\#2563EB\]:hover,
+html[data-theme-template="paper-planner"] .bg-indigo-600:hover {
+  background-color: #1e382e !important;
+}
+
+/* Active nav & active tabs -> deep forest ink */
+html[data-theme-template="paper-planner"] .bg-\[\#19181d\] {
+  background-color: #26463a !important;
+  color: #f8f6f1 !important;
+}
+
+/* Deliverable cards: muted stationery washes with left ink stripe */
+html[data-theme-template="paper-planner"] .bg-\[\#d8d3f8\] {
+  background-color: #efe9dc !important;
+  border: 1px solid #d5ccb9 !important;
+  border-left: 3px solid #26463a !important;
+  color: #1f1b16 !important;
+}
+
+html[data-theme-template="paper-planner"] .bg-\[\#cde2fa\] {
+  background-color: #e4ece7 !important;
+  border: 1px solid #c6d4cc !important;
+  border-left: 3px solid #3b5b7c !important;
+  color: #1f1b16 !important;
+}
+
+html[data-theme-template="paper-planner"] .bg-\[\#d4f5d6\] {
+  background-color: #efe6df !important;
+  border: 1px solid #d8cbc0 !important;
+  border-left: 3px solid #6b5847 !important;
+  color: #1f1b16 !important;
+}
+
+/* Tame purple/sky/emerald text & bars to Fountain Pen Blue & Sage Ink */
+html[data-theme-template="paper-planner"] .text-purple-500,
+html[data-theme-template="paper-planner"] .text-indigo-400,
+html[data-theme-template="paper-planner"] .text-blue-400,
+html[data-theme-template="paper-planner"] .text-purple-900\/70,
+html[data-theme-template="paper-planner"] .text-sky-900\/70,
+html[data-theme-template="paper-planner"] .text-emerald-900\/70 {
+  color: #26463a !important;
+}
+
+html[data-theme-template="paper-planner"] .bg-purple-700,
+html[data-theme-template="paper-planner"] .bg-purple-500,
+html[data-theme-template="paper-planner"] .bg-indigo-500,
+html[data-theme-template="paper-planner"] .bg-blue-500 {
+  background-color: #3b5b7c !important;
+}
+
+html[data-theme-template="paper-planner"] .bg-sky-700,
+html[data-theme-template="paper-planner"] .bg-emerald-700,
+html[data-theme-template="paper-planner"] .bg-emerald-500,
+html[data-theme-template="paper-planner"] .bg-emerald-500\/85 {
+  background-color: #4e6e58 !important;
+}
+
+html[data-theme-template="paper-planner"] .text-emerald-500,
+html[data-theme-template="paper-planner"] .text-emerald-400 {
+  color: #2f5744 !important;
+}
+
+/* Muted walnut ink avatars instead of bright pink/red */
+html[data-theme-template="paper-planner"] .bg-rose-500,
+html[data-theme-template="paper-planner"] .bg-pink-500,
+html[data-theme-template="paper-planner"] .bg-red-500 {
+  background-color: #3b342c !important;
+  color: #f8f6f1 !important;
+}
+
+/* Soft forest ink click ripple */
+html[data-theme-template="paper-planner"] .motion-click-ripple {
+  border-color: rgba(38, 70, 58, 0.55) !important;
+  background: radial-gradient(circle, rgba(38, 70, 58, 0.14) 0%, transparent 70%) !important;
 }
 
 html[data-theme-template="paper-planner"] ::-webkit-scrollbar-thumb {
-  background: rgba(36, 33, 29, 0.16);
+  background: rgba(38, 70, 58, 0.22);
+}
+
+/* Open two-page notebook spread: binding seam + vertical coral/umber margin line */
+html[data-theme-template="paper-planner"] .paper-canvas>div.flex-1 {
+  position: relative;
+  padding-left: 20px;
+  border-left: 1px solid rgba(182, 108, 84, 0.34);
+  box-shadow: inset 18px 0 24px -18px rgba(43, 35, 25, 0.16);
+}
+
+/* Subtle horizontal dashed ink dividers like ruled notebook pages */
+html[data-theme-template="paper-planner"] .paper-canvas table thead th {
+  border-bottom: 1px dashed #c8beaa !important;
+}
+
+html[data-theme-template="paper-planner"] .paper-canvas table tbody tr:not(:last-child) td,
+html[data-theme-template="paper-planner"] .paper-canvas .divide-y> :not(:first-child) {
+  border-top: 1px dashed #d5ccb9 !important;
+}
+
+html[data-theme-template="paper-planner"] .paper-canvas .space-y-3>div:not(:last-child) {
+  padding-bottom: 10px;
+  border-bottom: 1px dashed rgba(213, 204, 185, 0.85);
+}
+
+html[data-theme-template="paper-planner"] .paper-canvas .space-y-3>div.cursor-pointer.p-5:not(:last-child) {
+  padding-bottom: 1.25rem;
+  border-bottom-style: solid;
 }
 
 /* =================================================== */
@@ -203,4 +462,305 @@ html[data-theme-template="notes"] .bg-indigo-600:hover {
 
 html[data-theme-template="notes"] ::-webkit-scrollbar-thumb {
   background: rgba(43, 29, 23, 0.24);
+}
+
+/* =================================================== */
+/* THEME TEMPLATE 5: iOS LIQUID GLASS (OLED + Frosted) */
+/* =================================================== */
+html[data-theme-template="ios-glass"] body {
+  background-color: #02040a;
+  color: #ffffff;
+}
+
+/* Refracting ambient light pools beneath the frosted glass */
+html[data-theme-template="ios-glass"] .paper-canvas,
+html[data-theme-template="ios-glass"] .bg-\[\#0B0C0E\] {
+  background-color: transparent !important;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(10, 132, 255, 0.16), transparent 38%),
+    radial-gradient(circle at 88% 18%, rgba(100, 210, 255, 0.11), transparent 36%),
+    radial-gradient(circle at 60% 92%, rgba(94, 92, 230, 0.12), transparent 42%) !important;
+  color: #ffffff !important;
+}
+
+/* Floating frosted liquid-glass sidebar */
+html[data-theme-template="ios-glass"] aside>div {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(28, 28, 36, 0.42) 100%) !important;
+  backdrop-filter: blur(36px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(210%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 60px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Translucent liquid-glass header bar */
+html[data-theme-template="ios-glass"] header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
+  backdrop-filter: blur(32px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(200%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 12px 32px rgba(0, 0, 0, 0.32) !important;
+}
+
+/* Header dropdowns & alert popovers: higher opacity frosted glass for crisp legibility */
+html[data-theme-template="ios-glass"] header .z-50 {
+  background: rgba(14, 17, 25, 0.9) !important;
+  backdrop-filter: blur(42px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 24px 60px rgba(0, 0, 0, 0.72) !important;
+}
+
+/* Smoked Liquid Glass cards with specular top rim */
+html[data-theme-template="ios-glass"] .saas-card-dark,
+html[data-theme-template="ios-glass"] .bg-\[\#141414\],
+html[data-theme-template="ios-glass"] .bg-\[\#14171B\],
+html[data-theme-template="ios-glass"] .bg-\[\#1d1c2c\] {
+  background: linear-gradient(155deg, rgba(44, 44, 54, 0.52) 0%, rgba(22, 22, 28, 0.42) 100%) !important;
+  backdrop-filter: blur(28px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 40px -12px rgba(0, 0, 0, 0.55) !important;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease;
+}
+
+html[data-theme-template="ios-glass"] .saas-card-dark:hover {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 22px 48px -12px rgba(10, 132, 255, 0.18) !important;
+}
+
+/* Nested grouped glass tiles */
+html[data-theme-template="ios-glass"] .bg-\[\#0F0F0F\],
+html[data-theme-template="ios-glass"] .bg-\[\#101215\] {
+  background: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Apple Squircle corners */
+html[data-theme-template="ios-glass"] .rounded-3xl {
+  border-radius: 24px !important;
+}
+
+html[data-theme-template="ios-glass"] .rounded-2xl {
+  border-radius: 16px !important;
+}
+
+/* iOS System Label Hierarchy */
+html[data-theme-template="ios-glass"] .text-white,
+html[data-theme-template="ios-glass"] .text-zinc-100 {
+  color: #ffffff !important;
+}
+
+html[data-theme-template="ios-glass"] .text-zinc-400,
+html[data-theme-template="ios-glass"] .text-zinc-500 {
+  color: rgba(235, 235, 245, 0.62) !important;
+}
+
+/* iOS System Blue (#0A84FF) primary CTAs & links */
+html[data-theme-template="ios-glass"] .bg-\[\#2563EB\],
+html[data-theme-template="ios-glass"] .bg-\[\#635BFF\],
+html[data-theme-template="ios-glass"] .bg-\[\#E04F26\] {
+  background: linear-gradient(180deg, #3399ff 0%, #0a84ff 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 20px rgba(10, 132, 255, 0.35) !important;
+}
+
+html[data-theme-template="ios-glass"] .text-blue-400,
+html[data-theme-template="ios-glass"] .text-indigo-400,
+html[data-theme-template="ios-glass"] .text-purple-500,
+html[data-theme-template="ios-glass"] .text-\[\#E04F26\] {
+  color: #64d2ff !important;
+}
+
+/* iOS Blue & System Green chart bars */
+html[data-theme-template="ios-glass"] .bg-blue-500,
+html[data-theme-template="ios-glass"] .bg-indigo-500 {
+  background: linear-gradient(90deg, #0a84ff 0%, #64d2ff 100%) !important;
+}
+
+html[data-theme-template="ios-glass"] .bg-emerald-500\/85,
+html[data-theme-template="ios-glass"] .bg-emerald-500\/80,
+html[data-theme-template="ios-glass"] .bg-emerald-500 {
+  background: linear-gradient(90deg, #30d158 0%, #66e088 100%) !important;
+}
+
+html[data-theme-template="ios-glass"] .text-emerald-400,
+html[data-theme-template="ios-glass"] .text-emerald-500,
+html[data-theme-template="ios-glass"] .text-\[\#8E96A0\] {
+  color: #30d158 !important;
+}
+
+/* Glacial Blue glass click ripple */
+html[data-theme-template="ios-glass"] .motion-click-ripple {
+  border-color: rgba(100, 210, 255, 0.7) !important;
+  background: radial-gradient(circle, rgba(10, 132, 255, 0.25) 0%, transparent 70%) !important;
+}
+
+/* =================================================== */
+/* 60FPS UI MOTION: BLUR-LIFT, STAGGER & CLICK RIPPLE  */
+/* =================================================== */
+@keyframes motionBlurLiftIn {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(10px) scale(0.992);
+  }
+
+  100% {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@keyframes motionChartDraw {
+  0% {
+    opacity: 0.2;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes motionClickRing {
+  0% {
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.4);
+  }
+}
+
+/* Page / tab transition: crisp fade + blur-lift on container */
+.motion-page-enter {
+  animation: motionBlurLiftIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Staggered left-to-right card/section reveal inside active tab */
+.motion-page-enter>div>* {
+  animation: motionBlurLiftIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.motion-page-enter>div>*:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.motion-page-enter>div>*:nth-child(2) {
+  animation-delay: 55ms;
+}
+
+.motion-page-enter>div>*:nth-child(3) {
+  animation-delay: 110ms;
+}
+
+.motion-page-enter>div>*:nth-child(4) {
+  animation-delay: 165ms;
+}
+
+.motion-page-enter>div>*:nth-child(5) {
+  animation-delay: 220ms;
+}
+
+.motion-page-enter>div>*:nth-child(n+6) {
+  animation-delay: 260ms;
+}
+
+/* Cascading KPI cards & grid tiles */
+.motion-page-enter .grid>* {
+  animation: motionBlurLiftIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.motion-page-enter .grid>*:nth-child(1) {
+  animation-delay: 40ms;
+}
+
+.motion-page-enter .grid>*:nth-child(2) {
+  animation-delay: 95ms;
+}
+
+.motion-page-enter .grid>*:nth-child(3) {
+  animation-delay: 150ms;
+}
+
+.motion-page-enter .grid>*:nth-child(4) {
+  animation-delay: 205ms;
+}
+
+.motion-page-enter .grid>*:nth-child(5) {
+  animation-delay: 255ms;
+}
+
+.motion-page-enter .grid>*:nth-child(n+6) {
+  animation-delay: 295ms;
+}
+
+/* Smooth left-to-right draw on full-width chart SVGs only */
+.motion-page-enter svg.w-full,
+.motion-chart-reveal {
+  animation: motionChartDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+/* Soft circular click ripple ring at cursor */
+.motion-click-ripple {
+  position: fixed;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 2px solid rgba(59, 130, 246, 0.5);
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.14) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 9999;
+  animation: motionClickRing 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Tactile button press micro-feedback */
+button:not(:disabled),
+a[role="button"],
+[data-ripple] {
+  transition-property: transform, background-color, border-color, color, opacity, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:not(:disabled):active,
+a[role="button"]:active,
+[data-ripple]:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .motion-page-enter,
+  .motion-page-enter>div>*,
+  .motion-page-enter .grid>*,
+  .motion-page-enter svg.w-full,
+  .motion-chart-reveal,
+  .motion-click-ripple {
+    animation: none !important;
+  }
+
+  button:not(:disabled):active,
+  a[role="button"]:active,
+  [data-ripple]:active {
+    transform: none !important;
+  }
 }

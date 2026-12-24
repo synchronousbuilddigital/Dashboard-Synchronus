@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getLocalIsoDate } from './DatePickerField';
 import CampaignVisualCharts from './CampaignVisualCharts';
+import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
 
 function EditableCell({
   value,
@@ -127,6 +128,7 @@ export default function CampaignsAdsView({
 }) {
   // 4 Excel Workbook Sheets matching the exact CSV structure
   const [activeSheet, setActiveSheet] = useState('campaigns'); // 'campaigns' | 'daily' | 'funnel' | 'acquisition'
+  const excelFmt = useExcelFormatting(`campaigns_${activeSheet}`);
   const [selectedView, setSelectedView] = useState(null); // null | { type: 'platform' | 'company', key: string }
 
   React.useEffect(() => {
@@ -1046,6 +1048,7 @@ export default function CampaignsAdsView({
       {/* =================================================== */}
       {activeSheet === 'campaigns' && (
         <div className={`rounded-3xl border shadow-xl overflow-hidden ${cardSurface}`}>
+          <ExcelFormatToolbar fmt={excelFmt} isDark={isDark} />
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[1400px]">
               <thead>
@@ -1053,32 +1056,57 @@ export default function CampaignsAdsView({
                   isDark ? 'bg-[#13141c]' : 'bg-zinc-100'
                 }`}>
                   <th className={`py-3 px-3 text-center w-10 border-r ${cellBorder}`}>#</th>
-                  <th className={`py-3 px-2.5 w-24 border-r ${cellBorder}`}>Client</th>
-                  <th className={`py-3 px-2.5 w-24 border-r ${cellBorder}`}>Ad Platform</th>
-                  <th className={`py-3 px-2.5 min-w-[210px] border-r ${cellBorder}`}>Campaign Name</th>
-                  <th className={`py-3 px-2.5 w-32 border-r ${cellBorder}`}>Objective</th>
-                  <th className={`py-3 px-2.5 w-28 border-r ${cellBorder}`}>Start Date</th>
-                  <th className={`py-3 px-2.5 w-28 border-r ${cellBorder}`}>End Date</th>
-                  <th className={`py-3 px-2.5 w-28 text-right border-r ${cellBorder}`}>Spend</th>
-                  <th className={`py-3 px-2.5 w-24 text-right border-r ${cellBorder}`}>Daily Budget</th>
-                  <th className={`py-3 px-2.5 w-28 text-right border-r ${cellBorder}`}>Impressions</th>
-                  <th className={`py-3 px-2.5 w-28 text-right border-r ${cellBorder}`}>Total Reach</th>
-                  <th className={`py-3 px-2.5 w-24 text-right border-r ${cellBorder}`}>Clicks</th>
-                  <th className={`py-3 px-2.5 w-24 text-right border-r ${cellBorder}`}>Conversions</th>
-                  <th className={`py-3 px-2.5 w-24 text-right border-r ${cellBorder}`}>Conv. Rate</th>
-                  <th className={`py-3 px-2.5 w-20 text-right border-r ${cellBorder}`}>CTR</th>
-                  <th className={`py-3 px-2.5 w-24 text-right border-r ${cellBorder}`}>Cost / Conv.</th>
-                  <th className={`py-3 px-2.5 w-28 border-r ${cellBorder}`}>Status</th>
+                  {[
+                    ['clientName', 'Client', 'w-24'],
+                    ['platform', 'Ad Platform', 'w-24'],
+                    ['campaignName', 'Campaign Name', 'min-w-[210px]'],
+                    ['objective', 'Objective', 'w-32'],
+                    ['startDate', 'Start Date', 'w-28'],
+                    ['endDate', 'End Date', 'w-28'],
+                    ['spend', 'Spend', 'w-28 text-right'],
+                    ['dailyBudget', 'Daily Budget', 'w-24 text-right'],
+                    ['impressions', 'Impressions', 'w-28 text-right'],
+                    ['reach', 'Total Reach', 'w-28 text-right'],
+                    ['clicks', 'Clicks', 'w-24 text-right'],
+                    ['conversions', 'Conversions', 'w-24 text-right'],
+                    ['convRate', 'Conv. Rate', 'w-24 text-right'],
+                    ['ctr', 'CTR', 'w-20 text-right'],
+                    ['costPerConv', 'Cost / Conv.', 'w-24 text-right'],
+                    ['status', 'Status', 'w-28']
+                  ].map(([k, lbl, cls]) => (
+                    <th
+                      key={k}
+                      onClick={() => excelFmt.selectCol(k, `Column: ${lbl}`)}
+                      style={excelFmt.getStyle(null, k)}
+                      title={`Click to select column "${lbl}"`}
+                      className={`py-3 px-2.5 ${cls} border-r ${cellBorder} cursor-pointer ${
+                        excelFmt.isColSelected(k) ? 'ring-2 ring-inset ring-indigo-500' : ''
+                      }`}
+                    >
+                      {lbl}
+                    </th>
+                  ))}
                   <th className="py-3 px-2.5 w-14 text-center">Del</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((c, idx) => {
                   const convRate = c.clicks > 0 && c.conversions > 0 ? `${((c.conversions / c.clicks) * 100).toFixed(2)}%` : '—';
+                  const rowSelected = excelFmt.isRowSelected(c.id);
                   return (
-                    <tr key={c.id} className={`border-b ${cellBorder} hover:bg-white/[0.02]`}>
-                      <td className={`text-[11px] font-mono text-zinc-500 text-center border-r ${cellBorder}`}>{idx + 1}</td>
-                      <td className={`p-0 border-r ${cellBorder} font-bold`}>
+                    <tr
+                      key={c.id}
+                      style={excelFmt.getStyle(c.id, null)}
+                      className={`border-b ${cellBorder} hover:bg-white/[0.02] ${rowSelected ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
+                    >
+                      <td
+                        onClick={() => excelFmt.selectRow(c.id, `Row #${idx + 1}: ${c.campaignName || c.clientName}`)}
+                        title="Click to select whole row"
+                        className={`text-[11px] font-mono text-center border-r ${cellBorder} cursor-pointer font-bold ${
+                          rowSelected ? 'bg-indigo-600 text-white' : 'text-zinc-500 hover:text-indigo-400'
+                        }`}
+                      >{idx + 1}</td>
+                      <td style={excelFmt.getStyle(c.id, 'clientName')} className={`p-0 border-r ${cellBorder} font-bold`}>
                         <EditableCell value={c.clientName} onCommit={(v) => handleCellUpdate(c.id, 'clientName', v)} isDark={isDark} />
                       </td>
                       <td className={`p-0 border-r ${cellBorder}`}>

@@ -13,14 +13,18 @@ import {
   User,
   UserPlus,
   MessageSquarePlus,
-  Check
+  Check,
+  LayoutGrid,
+  GanttChart
 } from 'lucide-react';
+import DevTimelineView from './DevTimelineView';
 
 const STAGES = ['PLANNING', 'IN DEV', 'CODE REVIEW', 'QA / TESTING', 'STAGING', 'DEPLOYED'];
 const HEALTH_OPTIONS = ['ON TRACK', 'AT RISK', 'BLOCKED'];
 
 export default function DevTrackerView({
   devProjects = [],
+  clients = [],
   members = [],
   canManage = false,
   isDark = true,
@@ -32,6 +36,7 @@ export default function DevTrackerView({
 }) {
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [healthFilter, setHealthFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState('timeline'); // 'timeline' | 'cards'
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newMilestoneDrafts, setNewMilestoneDrafts] = useState({});
   const [updateDrafts, setUpdateDrafts] = useState({});
@@ -51,9 +56,17 @@ export default function DevTrackerView({
   });
 
   const brands = useMemo(() => {
-    const set = new Set(devProjects.map((p) => p.brand).filter(Boolean));
-    return ['ALL', ...Array.from(set)];
-  }, [devProjects]);
+    const map = new Map();
+    (clients || []).forEach((c) => {
+      const s = String(c.name || c.brand || '').trim();
+      if (s && !map.has(s.toLowerCase())) map.set(s.toLowerCase(), s);
+    });
+    devProjects.forEach((p) => {
+      const s = String(p.brand || '').trim();
+      if (s && !map.has(s.toLowerCase())) map.set(s.toLowerCase(), s);
+    });
+    return ['ALL', ...Array.from(map.values())];
+  }, [devProjects, clients]);
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = devProjects.filter((p) => {
@@ -187,6 +200,36 @@ export default function DevTrackerView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {/* Cards / Timeline Switch */}
+          <div className={`inline-flex items-center p-1 rounded-full border ${
+            isDark ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-zinc-200 shadow-sm'
+          }`}>
+            <button
+              type="button"
+              onClick={() => setViewMode('timeline')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                viewMode === 'timeline'
+                  ? (isDark ? 'bg-white text-zinc-950' : 'bg-zinc-900 text-white')
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <GanttChart className="w-3.5 h-3.5" />
+              <span>Timeline</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                viewMode === 'cards'
+                  ? (isDark ? 'bg-white text-zinc-950' : 'bg-zinc-900 text-white')
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cards</span>
+            </button>
+          </div>
+
           <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${
             isDark ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-zinc-200 shadow-sm'
           }`}>
@@ -259,7 +302,16 @@ export default function DevTrackerView({
         ))}
       </div>
 
-      {/* Project Cards Grid */}
+      {/* Timeline or Project Cards Grid */}
+      {viewMode === 'timeline' ? (
+        <DevTimelineView
+          projects={filtered}
+          members={members}
+          canManage={canManage}
+          isDark={isDark}
+          onUpdateProject={onUpdateProject}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {filtered.length === 0 ? (
           <div className={`col-span-full p-12 rounded-3xl border text-center text-xs text-zinc-400 ${
@@ -594,6 +646,7 @@ export default function DevTrackerView({
           })
         )}
       </div>
+      )}
 
       {/* Create Tech Project Modal */}
       {showCreateModal && (
@@ -617,12 +670,18 @@ export default function DevTrackerView({
                   <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Brand *</label>
                   <input
                     type="text"
+                    list="dev-brand-suggestions"
                     required
                     value={form.brand}
                     onChange={(e) => setForm({ ...form, brand: e.target.value })}
-                    placeholder="e.g. Bworth, SEEMEE"
+                    placeholder="Select or type brand name"
                     className={`w-full px-3 py-2 rounded-xl border outline-none ${isDark ? 'bg-[#12131d] border-white/10' : 'bg-zinc-50 border-zinc-200'}`}
                   />
+                  <datalist id="dev-brand-suggestions">
+                    {brands.filter((b) => b !== 'ALL').map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Target Date</label>

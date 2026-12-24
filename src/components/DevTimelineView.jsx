@@ -1,0 +1,666 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, ChevronLeft, Calendar } from 'lucide-react';
+
+const PROJECT_PALETTE = [
+  { solid: '#6366f1', soft: 'rgba(99,102,241,0.18)', border: 'rgba(99,102,241,0.55)', text: '#a5b4fc', dot: '#818cf8' },
+  { solid: '#3b82f6', soft: 'rgba(59,130,246,0.18)', border: 'rgba(59,130,246,0.55)', text: '#93c5fd', dot: '#60a5fa' },
+  { solid: '#10b981', soft: 'rgba(16,185,129,0.18)', border: 'rgba(16,185,129,0.55)', text: '#6ee7b7', dot: '#34d399' },
+  { solid: '#f43f5e', soft: 'rgba(244,63,94,0.18)', border: 'rgba(244,63,94,0.55)', text: '#fda4af', dot: '#fb7185' },
+  { solid: '#f59e0b', soft: 'rgba(245,158,11,0.18)', border: 'rgba(245,158,11,0.55)', text: '#fcd34d', dot: '#fbbf24' }
+];
+
+const AVATAR_COLORS = ['#e04f26', '#3b82f6', '#10b981', '#eab308', '#ec4899', '#8b5cf6', '#14b8a6'];
+
+const DAY_MS = 86400000;
+
+function parseIsoDay(str) {
+  if (!str) return null;
+  const s = String(str).trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return new Date(Date.UTC(+iso[1], +iso[2] - 1, +iso[3]));
+  const dmy = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+  if (dmy) return new Date(Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1]));
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+function toIso(d) {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function addDays(d, n) {
+  return new Date(d.getTime() + n * DAY_MS);
+}
+
+function diffDays(a, b) {
+  return Math.round((b.getTime() - a.getTime()) / DAY_MS);
+}
+
+function fmtShort(d) {
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '??';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function getMonday(d) {
+  const day = d.getUTCDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  return addDays(d, diff);
+}
+
+export default function DevTimelineView({
+  projects = [],
+  members = [],
+  canManage = false,
+  isDark = true,
+  onUpdateProject
+}) {
+  const todayUtc = useMemo(() => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  }, []);
+
+  const [rangeWeeks, setRangeWeeks] = useState(6); // 2 | 6
+  const [windowStart, setWindowStart] = useState(() => addDays(getMonday(todayUtc), -7));
+  const [personFilter, setPersonFilter] = useState('ALL');
+  const [collapsedIds, setCollapsedIds] = useState({});
+  const [dragState, setDragState] = useState(null); // { projId, mId, mode: 'move'|'left'|'right', startX, origStart, origEnd, curStart, curEnd, trackWidth }
+  const trackRefs = useRef({});
+
+  const totalDays = rangeWeeks * 7;
+  const windowEnd = useMemo(() => addDays(windowStart, totalDays - 1), [windowStart, totalDays]);
+
+  const weekTicks = useMemo(() => {
+    const list = [];
+    for (let i = 0; i < totalDays; i += 7) {
+      const d = addDays(windowStart, i);
+      list.push({ date: d, pct: (i / totalDays) * 100, label: fmtShort(d) });
+    }
+    return list;
+  }, [windowStart, totalDays]);
+
+  const todayPct = useMemo(() => {
+    const offset = diffDays(windowStart, todayUtc);
+    return ((offset + 0.5) / totalDays) * 100;
+  }, [windowStart, todayUtc, totalDays]);
+
+  // Build normalized schedule for each project & milestone (auto-stagger defaults if undated)
+  const scheduledProjects = useMemo(() => {
+    return projects.map((proj, pIdx) => {
+      const palette = PROJECT_PALETTE[pIdx % PROJECT_PALETTE.length];
+      const assignees = Array.isArray(proj.assignees) && proj.assignees.length > 0
+        ? proj.assignees
+        : String(proj.leadDev || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+      const baseStart = addDays(getMonday(todayUtc), (pIdx % 3) * 2 - 4);
+      const rawMilestones = Array.isArray(proj.milestones) ? proj.milestones : [];
+
+      const milestones = rawMilestones.map((m, mIdx) => {
+        const parsedStart = parseIsoDay(m.startDate);
+        const parsedEnd = parseIsoDay(m.endDate);
+        const startDate = parsedStart || addDays(baseStart, mIdx * 5);
+        const endDate = parsedEnd && parsedEnd >= startDate ? parsedEnd : addDays(startDate, 5);
+        const assignee = m.assignee || assignees[mIdx % Math.max(1, assignees.length)] || 'Team';
+        const status = m.done ? 'done' : m.status === 'in_progress' ? 'in_progress' : (mIdx === 0 && !m.done ? 'in_progress' : 'todo');
+        return { ...m, startDate, endDate, assignee, status };
+      });
+
+      const targetDateObj = parseIsoDay(proj.targetDate);
+      const projStart = milestones.length > 0
+        ? milestones.reduce((min, m) => (m.startDate < min ? m.startDate : min), milestones[0].startDate)
+        : baseStart;
+      const projEnd = targetDateObj || (milestones.length > 0
+        ? milestones.reduce((max, m) => (m.endDate > max ? m.endDate : max), milestones[0].endDate)
+        : addDays(baseStart, 14));
+      const doneCount = milestones.filter((m) => m.done || m.status === 'done').length;
+
+      return {
+        ...proj,
+        palette,
+        assignees,
+        milestones,
+        projStart,
+        projEnd: projEnd >= projStart ? projEnd : addDays(projStart, 7),
+        doneCount,
+        totalCount: milestones.length
+      };
+    });
+  }, [projects, todayUtc]);
+
+  // Unique people pills across projects + team directory
+  const peoplePills = useMemo(() => {
+    const names = new Set();
+    scheduledProjects.forEach((p) => {
+      p.assignees.forEach((a) => names.add(a));
+      p.milestones.forEach((m) => { if (m.assignee && m.assignee !== 'Team') names.add(m.assignee); });
+    });
+    if (names.size === 0) {
+      members.slice(0, 6).forEach((m) => { if (m.name) names.add(m.name); });
+    }
+    return Array.from(names).map((name, idx) => ({
+      name,
+      initials: getInitials(name),
+      color: AVATAR_COLORS[idx % AVATAR_COLORS.length]
+    }));
+  }, [scheduledProjects, members]);
+
+  const avatarColorMap = useMemo(() => {
+    const map = {};
+    peoplePills.forEach((p) => { map[p.name.toLowerCase()] = p.color; });
+    return map;
+  }, [peoplePills]);
+
+  const commitMilestoneDates = (proj, mId, nextStart, nextEnd) => {
+    if (!canManage || !onUpdateProject) return;
+    const nextMilestones = (proj.milestones || []).map((m) => {
+      if (m.id !== mId) {
+        return {
+          id: m.id,
+          label: m.label,
+          done: Boolean(m.done),
+          status: m.status,
+          assignee: m.assignee,
+          startDate: toIso(m.startDate),
+          endDate: toIso(m.endDate)
+        };
+      }
+      return {
+        id: m.id,
+        label: m.label,
+        done: Boolean(m.done),
+        status: m.status,
+        assignee: m.assignee,
+        startDate: toIso(nextStart),
+        endDate: toIso(nextEnd)
+      };
+    });
+    onUpdateProject(proj.id, { milestones: nextMilestones });
+  };
+
+  const handleCycleStatus = (proj, milestone) => {
+    if (!canManage || !onUpdateProject) return;
+    const nextStatus =
+      milestone.status === 'todo'
+        ? 'in_progress'
+        : milestone.status === 'in_progress'
+        ? 'done'
+        : 'todo';
+    const nextDone = nextStatus === 'done';
+    const nextMilestones = (proj.milestones || []).map((m) => {
+      const base = {
+        id: m.id,
+        label: m.label,
+        done: Boolean(m.done),
+        status: m.status,
+        assignee: m.assignee,
+        startDate: toIso(m.startDate),
+        endDate: toIso(m.endDate)
+      };
+      if (m.id !== milestone.id) return base;
+      return { ...base, status: nextStatus, done: nextDone };
+    });
+    const nextProgress = nextMilestones.length > 0
+      ? Math.round((nextMilestones.filter((m) => m.done).length / nextMilestones.length) * 100)
+      : proj.progress;
+    onUpdateProject(proj.id, {
+      milestones: nextMilestones,
+      progress: nextProgress,
+      stage: nextProgress === 100 ? 'DEPLOYED' : proj.stage
+    });
+  };
+
+  const startDrag = (e, proj, milestone, mode) => {
+    if (!canManage) return;
+    e.stopPropagation();
+    const trackEl = trackRefs.current[proj.id];
+    const trackWidth = trackEl ? trackEl.getBoundingClientRect().width : 600;
+    const startX = e.clientX;
+    const origStart = milestone.startDate;
+    const origEnd = milestone.endDate;
+
+    setDragState({
+      projId: proj.id,
+      mId: milestone.id,
+      mode,
+      startX,
+      origStart,
+      origEnd,
+      curStart: origStart,
+      curEnd: origEnd,
+      trackWidth
+    });
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const deltaDays = Math.round((dx / Math.max(120, trackWidth)) * totalDays);
+      let nextStart = origStart;
+      let nextEnd = origEnd;
+      if (mode === 'move') {
+        nextStart = addDays(origStart, deltaDays);
+        nextEnd = addDays(origEnd, deltaDays);
+      } else if (mode === 'left') {
+        nextStart = addDays(origStart, deltaDays);
+        if (nextStart > origEnd) nextStart = origEnd;
+      } else if (mode === 'right') {
+        nextEnd = addDays(origEnd, deltaDays);
+        if (nextEnd < origStart) nextEnd = origStart;
+      }
+      setDragState((prev) => (prev ? { ...prev, curStart: nextStart, curEnd: nextEnd } : null));
+    };
+
+    const onUp = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      const dx = ev.clientX - startX;
+      const deltaDays = Math.round((dx / Math.max(120, trackWidth)) * totalDays);
+      let nextStart = origStart;
+      let nextEnd = origEnd;
+      if (mode === 'move') {
+        nextStart = addDays(origStart, deltaDays);
+        nextEnd = addDays(origEnd, deltaDays);
+      } else if (mode === 'left') {
+        nextStart = addDays(origStart, deltaDays);
+        if (nextStart > origEnd) nextStart = origEnd;
+      } else if (mode === 'right') {
+        nextEnd = addDays(origEnd, deltaDays);
+        if (nextEnd < origStart) nextEnd = origStart;
+      }
+      setDragState(null);
+      if (deltaDays !== 0) {
+        commitMilestoneDates(proj, milestone.id, nextStart, nextEnd);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const getBarCoords = (startDate, endDate) => {
+    const rawStart = diffDays(windowStart, startDate);
+    const rawEnd = diffDays(windowStart, endDate) + 1;
+    const leftPct = (rawStart / totalDays) * 100;
+    const widthPct = Math.max(2, ((rawEnd - rawStart) / totalDays) * 100);
+    return { leftPct, widthPct, visible: rawEnd > 0 && rawStart < totalDays };
+  };
+
+  const cardBg = isDark ? 'bg-[#141418] border-white/[0.08] text-white' : 'bg-white border-zinc-200 text-zinc-900 shadow-sm';
+  const muted = isDark ? 'text-zinc-400' : 'text-zinc-500';
+  const hairline = isDark ? 'border-white/[0.06]' : 'border-zinc-200';
+
+  return (
+    <div className={`rounded-3xl border overflow-hidden select-none ${cardBg}`}>
+      {/* Top Toolbar */}
+      <div className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${hairline}`}>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div>
+            <h2 className="text-base font-extrabold tracking-tight flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-indigo-400" />
+              <span>Timeline</span>
+            </h2>
+            <p className={`text-[11px] ${muted}`}>
+              {fmtShort(windowStart)} – {fmtShort(windowEnd)} · {rangeWeeks} weeks {canManage ? '· Drag bars to reschedule or resize edges' : ''}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 ml-1">
+            <button
+              type="button"
+              onClick={() => setWindowStart((d) => addDays(d, -7))}
+              className={`p-1.5 rounded-lg border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
+              title="Previous week"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setWindowStart(addDays(getMonday(todayUtc), -7))}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setWindowStart((d) => addDays(d, 7))}
+              className={`p-1.5 rounded-lg border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
+              title="Next week"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {/* People Filter Pills */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setPersonFilter('ALL')}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                personFilter === 'ALL'
+                  ? isDark
+                    ? 'bg-white text-zinc-950 border-white'
+                    : 'bg-zinc-900 text-white border-zinc-900'
+                  : isDark
+                  ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                  : 'bg-zinc-50 border-zinc-200 text-zinc-600'
+              }`}
+            >
+              Everyone
+            </button>
+            {peoplePills.map((p) => {
+              const active = personFilter === p.name;
+              return (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setPersonFilter(active ? 'ALL' : p.name)}
+                  className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+                    active
+                      ? isDark
+                        ? 'bg-white text-zinc-950 border-white'
+                        : 'bg-zinc-900 text-white border-zinc-900'
+                      : isDark
+                      ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                      : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                  }`}
+                >
+                  <span
+                    className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0"
+                    style={{ backgroundColor: p.color }}
+                  >
+                    {p.initials}
+                  </span>
+                  <span className="truncate max-w-[90px]">{p.name.split(' ')[0]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 2w / 6w Switch */}
+          <div className={`inline-flex p-0.5 rounded-full border ${isDark ? 'bg-white/[0.04] border-white/10' : 'bg-zinc-100 border-zinc-200'}`}>
+            {[2, 6].map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => setRangeWeeks(w)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                  rangeWeeks === w
+                    ? isDark
+                      ? 'bg-white text-zinc-950 shadow-sm'
+                      : 'bg-zinc-900 text-white shadow-sm'
+                    : muted
+                }`}
+              >
+                {w} weeks
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Scrollable Timeline Canvas */}
+      <div className="overflow-x-auto">
+        <div className="min-w-[820px]">
+          {/* Column Header Row */}
+          <div className={`grid grid-cols-[220px_1fr] border-b ${hairline}`}>
+            <div className={`px-5 py-2.5 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+              Project / Milestone
+            </div>
+            <div className="relative h-9 flex items-center">
+              {weekTicks.map((tick) => (
+                <div
+                  key={tick.label}
+                  style={{ left: `${tick.pct}%` }}
+                  className={`absolute top-2 text-[10px] font-bold ${muted}`}
+                >
+                  {tick.label}
+                </div>
+              ))}
+              {todayPct >= 0 && todayPct <= 100 && (
+                <div
+                  style={{ left: `${todayPct}%` }}
+                  className="absolute bottom-0 -translate-x-1/2 translate-y-1/2 z-20 px-1.5 py-0.5 rounded-full bg-white text-zinc-950 text-[9px] font-black shadow-md"
+                >
+                  {todayUtc.getUTCDate()}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Project Rows */}
+          {scheduledProjects.length === 0 ? (
+            <div className={`p-10 text-center text-xs ${muted}`}>
+              No tech projects to display on the timeline yet.
+            </div>
+          ) : (
+            scheduledProjects.map((proj) => {
+              const isCollapsed = Boolean(collapsedIds[proj.id]);
+              const summaryCoords = getBarCoords(proj.projStart, proj.projEnd);
+              const totalSpanDays = Math.max(1, diffDays(proj.projStart, proj.projEnd) + 1);
+              const visibleMilestones = personFilter === 'ALL'
+                ? proj.milestones
+                : proj.milestones.filter((m) => String(m.assignee || '').toLowerCase() === personFilter.toLowerCase());
+
+              return (
+                <div key={proj.id} className={`border-b last:border-b-0 ${hairline}`}>
+                  {/* Project Summary Row */}
+                  <div className="grid grid-cols-[220px_1fr] items-center min-h-[46px] hover:bg-white/[0.02] transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => setCollapsedIds((p) => ({ ...p, [proj.id]: !p[proj.id] }))}
+                      className="flex items-center gap-2 px-4 py-2 text-left min-w-0"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${muted}`} />
+                      ) : (
+                        <ChevronDown className={`w-3.5 h-3.5 shrink-0 ${muted}`} />
+                      )}
+                      <span
+                        className="w-2.5 h-2.5 rounded-[3px] shrink-0"
+                        style={{ backgroundColor: proj.palette.dot }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold truncate">{proj.projectName}</div>
+                        <div className={`text-[10px] truncate ${muted}`}>{proj.brand}</div>
+                      </div>
+                    </button>
+
+                    <div
+                      ref={(el) => { trackRefs.current[proj.id] = el; }}
+                      className="relative h-11 overflow-hidden"
+                    >
+                      {/* Vertical Week Gridlines */}
+                      {weekTicks.map((tick) => (
+                        <div
+                          key={tick.label}
+                          style={{ left: `${tick.pct}%` }}
+                          className={`absolute top-0 bottom-0 border-l ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
+                        />
+                      ))}
+
+                      {/* Today Vertical Line */}
+                      {todayPct >= 0 && todayPct <= 100 && (
+                        <div
+                          style={{ left: `${todayPct}%` }}
+                          className="absolute top-0 bottom-0 w-px bg-white/50 z-10 pointer-events-none"
+                        />
+                      )}
+
+                      {/* Summary Bar + Diamond Milestone */}
+                      {summaryCoords.visible && (
+                        <div
+                          style={{
+                            left: `${summaryCoords.leftPct}%`,
+                            width: `${summaryCoords.widthPct}%`,
+                            backgroundColor: proj.palette.soft,
+                            borderColor: proj.palette.border
+                          }}
+                          className="absolute top-1/2 -translate-y-1/2 h-6 rounded-full border flex items-center px-2.5"
+                        >
+                          <span
+                            className="text-[10px] font-bold whitespace-nowrap truncate"
+                            style={{ color: proj.palette.text }}
+                          >
+                            {proj.doneCount}/{proj.totalCount} done · {totalSpanDays} days
+                          </span>
+                          <span
+                            className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rotate-45 rounded-[2px] shadow-sm"
+                            style={{ backgroundColor: proj.palette.dot }}
+                            title={`Target: ${fmtShort(proj.projEnd)}`}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Nested Milestone Rows */}
+                  {!isCollapsed && visibleMilestones.map((m) => {
+                    const isDragging = dragState && dragState.projId === proj.id && dragState.mId === m.id;
+                    const drawStart = isDragging ? dragState.curStart : m.startDate;
+                    const drawEnd = isDragging ? dragState.curEnd : m.endDate;
+                    const coords = getBarCoords(drawStart, drawEnd);
+                    const durationDays = Math.max(1, diffDays(drawStart, drawEnd) + 1);
+                    const isLate = !m.done && m.status !== 'done' && drawEnd < todayUtc;
+                    const lateDays = isLate ? diffDays(drawEnd, todayUtc) : 0;
+                    const avatarBg = avatarColorMap[String(m.assignee || '').toLowerCase()] || proj.palette.dot;
+
+                    return (
+                      <div
+                        key={m.id}
+                        className={`grid grid-cols-[220px_1fr] items-center min-h-[40px] border-t ${isDark ? 'border-white/[0.03]' : 'border-zinc-100'} hover:bg-white/[0.02]`}
+                      >
+                        <div className="pl-11 pr-3 py-1.5 min-w-0">
+                          <div className={`text-[11px] font-medium truncate ${m.status === 'done' ? 'line-through opacity-55' : ''}`}>
+                            {m.label}
+                          </div>
+                        </div>
+
+                        <div className="relative h-10 overflow-visible">
+                          {/* Vertical Week Gridlines */}
+                          {weekTicks.map((tick) => (
+                            <div
+                              key={tick.label}
+                              style={{ left: `${tick.pct}%` }}
+                              className={`absolute top-0 bottom-0 border-l ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
+                            />
+                          ))}
+
+                          {/* Today Line */}
+                          {todayPct >= 0 && todayPct <= 100 && (
+                            <div
+                              style={{ left: `${todayPct}%` }}
+                              className="absolute top-0 bottom-0 w-px bg-white/40 z-10 pointer-events-none"
+                            />
+                          )}
+
+                          {/* Draggable Milestone Pill */}
+                          {coords.visible && (
+                            <div
+                              onPointerDown={(e) => startDrag(e, proj, m, 'move')}
+                              onDoubleClick={() => handleCycleStatus(proj, m)}
+                              title={canManage ? `${m.label} (${fmtShort(drawStart)} – ${fmtShort(drawEnd)}) • Drag to reschedule, edge-drag to resize, double-click to change status` : m.label}
+                              style={{
+                                left: `${coords.leftPct}%`,
+                                width: `${coords.widthPct}%`,
+                                ...(m.status === 'in_progress'
+                                  ? { backgroundColor: proj.palette.solid, color: '#ffffff', borderColor: proj.palette.solid }
+                                  : m.status === 'done'
+                                  ? {
+                                      backgroundImage: `repeating-linear-gradient(-45deg, ${proj.palette.soft}, ${proj.palette.soft} 5px, rgba(255,255,255,0.04) 5px, rgba(255,255,255,0.04) 10px)`,
+                                      borderColor: proj.palette.border,
+                                      color: isDark ? '#d4d4d8' : '#3f3f46'
+                                    }
+                                  : {
+                                      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f4f4f5',
+                                      borderColor: isDragging ? '#ffffff' : proj.palette.border,
+                                      color: isDark ? '#e4e4e7' : '#27272a'
+                                    })
+                              }}
+                              className={`group absolute top-1/2 -translate-y-1/2 h-7 rounded-full border flex items-center gap-1.5 pl-1 pr-2.5 z-10 ${
+                                canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                              } ${isDragging ? 'ring-2 ring-white shadow-xl z-30' : 'hover:brightness-110 transition-shadow'}`}
+                            >
+                              {/* Floating Drag Tooltip */}
+                              {isDragging && (
+                                <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-white text-zinc-950 text-[10px] font-black whitespace-nowrap shadow-lg pointer-events-none z-40">
+                                  {fmtShort(drawStart)} – {fmtShort(drawEnd)} · {durationDays}d
+                                </div>
+                              )}
+
+                              {/* Left Resize Handle */}
+                              {canManage && (
+                                <div
+                                  onPointerDown={(e) => startDrag(e, proj, m, 'left')}
+                                  className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-l-full"
+                                />
+                              )}
+
+                              {/* Assignee Initials Circle */}
+                              <span
+                                className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0 shadow-sm"
+                                style={{ backgroundColor: avatarBg }}
+                              >
+                                {getInitials(m.assignee)}
+                              </span>
+
+                              <span className="text-[10px] font-bold truncate">{m.label}</span>
+
+                              {isLate && (
+                                <span className="ml-auto px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[9px] font-black shrink-0">
+                                  {lateDays}d late
+                                </span>
+                              )}
+
+                              {/* Right Resize Handle */}
+                              {canManage && (
+                                <div
+                                  onPointerDown={(e) => startDrag(e, proj, m, 'right')}
+                                  className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r-full"
+                                />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Legend Footer */}
+      <div className={`px-5 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[10px] ${hairline} ${muted}`}>
+        <div className="flex items-center gap-4 flex-wrap">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-2 rounded-full bg-indigo-500" /> In Progress
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-2 rounded-full border border-indigo-400/60" /> Planned / To Do
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="w-3 h-2 rounded-full border border-indigo-400/60"
+              style={{ backgroundImage: 'repeating-linear-gradient(-45deg, rgba(99,102,241,0.3), rgba(99,102,241,0.3) 2px, transparent 2px, transparent 4px)' }}
+            /> Done
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rotate-45 rounded-[2px] bg-indigo-400" /> Target Milestone
+          </span>
+        </div>
+        <span>Double-click a bar to cycle status · Drag bar to reschedule · Drag edges to resize</span>
+      </div>
+    </div>
+  );
+}

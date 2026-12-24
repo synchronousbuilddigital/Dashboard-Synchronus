@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, ExternalLink, Columns, Table2, Search, X } from 'lucide-react';
 import { api } from '../api/client';
 import PaginationBar from './PaginationBar';
+import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
 
 const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -109,6 +110,7 @@ export default function PostTrackerSheetView({
   onDeleteColumn
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const excelFmt = useExcelFormatting('post_tracker_sheet');
   const [isAddingCol, setIsAddingCol] = useState(false);
   const [newColLabel, setNewColLabel] = useState('');
   const [isAddingRow, setIsAddingRow] = useState(false);
@@ -347,6 +349,9 @@ export default function PostTrackerSheetView({
         </div>
       </div>
 
+      {/* Excel Formatting Toolbar */}
+      <ExcelFormatToolbar fmt={excelFmt} isDark={isDark} />
+
       {/* Spreadsheet Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs min-w-[1380px]">
@@ -355,19 +360,33 @@ export default function PostTrackerSheetView({
               isDark ? 'bg-[#13141c]/60 border-white/5 text-zinc-400' : 'bg-zinc-50/80 border-zinc-200 text-zinc-500'
             }`}>
               <th className="py-3 px-3 w-10 text-center border-r border-zinc-200/40 dark:border-white/5">#</th>
-              <th className="py-3 px-3 min-w-[130px] border-r border-zinc-200/40 dark:border-white/5">Company Name</th>
-              <th className="py-3 px-3 min-w-[100px] border-r border-zinc-200/40 dark:border-white/5">Content ID</th>
-              <th className="py-3 px-3 min-w-[170px] border-r border-zinc-200/40 dark:border-white/5">Title / Caption</th>
-              <th className="py-3 px-3 min-w-[115px] border-r border-zinc-200/40 dark:border-white/5">Scheduled Date</th>
-              <th className="py-3 px-3 min-w-[95px] border-r border-zinc-200/40 dark:border-white/5">Day</th>
-              <th className="py-3 px-3 min-w-[90px] border-r border-zinc-200/40 dark:border-white/5">Month</th>
-              <th className="py-3 px-3 min-w-[115px] border-r border-zinc-200/40 dark:border-white/5">Post Type</th>
-              <th className="py-3 px-3 min-w-[95px] border-r border-zinc-200/40 dark:border-white/5">Posting Time</th>
-              <th className="py-3 px-3 min-w-[105px] border-r border-zinc-200/40 dark:border-white/5">Assigned To</th>
-              <th className="py-3 px-3 min-w-[140px] border-r border-zinc-200/40 dark:border-white/5">Final Link</th>
-              <th className="py-3 px-3 min-w-[125px] border-r border-zinc-200/40 dark:border-white/5">Status</th>
-              <th className="py-3 px-3 min-w-[140px] border-r border-zinc-200/40 dark:border-white/5">Posted Link</th>
-              <th className="py-3 px-3 min-w-[170px] border-r border-zinc-200/40 dark:border-white/5">Client Remarks</th>
+              {[
+                { key: 'company', label: 'Company Name', cls: 'min-w-[130px]' },
+                { key: 'contentId', label: 'Content ID', cls: 'min-w-[100px]' },
+                { key: 'title', label: 'Title / Caption', cls: 'min-w-[170px]' },
+                { key: 'date', label: 'Scheduled Date', cls: 'min-w-[115px]' },
+                { key: 'day', label: 'Day', cls: 'min-w-[95px]' },
+                { key: 'month', label: 'Month', cls: 'min-w-[90px]' },
+                { key: 'postType', label: 'Post Type', cls: 'min-w-[115px]' },
+                { key: 'postingTime', label: 'Posting Time', cls: 'min-w-[95px]' },
+                { key: 'assignedTo', label: 'Assigned To', cls: 'min-w-[105px]' },
+                { key: 'finalLink', label: 'Final Link', cls: 'min-w-[140px]' },
+                { key: 'status', label: 'Status', cls: 'min-w-[125px]' },
+                { key: 'postedLink', label: 'Posted Link', cls: 'min-w-[140px]' },
+                { key: 'remarks', label: 'Client Remarks', cls: 'min-w-[170px]' }
+              ].map((col) => (
+                <th
+                  key={col.key}
+                  onClick={() => excelFmt.selectCol(col.key, `Column: ${col.label}`)}
+                  style={excelFmt.getStyle(null, col.key)}
+                  title={`Click to select column "${col.label}"`}
+                  className={`py-3 px-3 ${col.cls} border-r border-zinc-200/40 dark:border-white/5 cursor-pointer ${
+                    excelFmt.isColSelected(col.key) ? 'ring-2 ring-inset ring-indigo-500' : ''
+                  }`}
+                >
+                  {col.label}
+                </th>
+              ))}
               {postSheetColumns.map((col) => (
                 <th
                   key={col.id}
@@ -404,16 +423,27 @@ export default function PostTrackerSheetView({
                 </td>
               </tr>
             ) : (
-              visiblePosts.map((post, idx) => (
+              visiblePosts.map((post, idx) => {
+                const rowSelected = excelFmt.isRowSelected(post.id);
+                return (
                 <tr
                   key={post.id}
-                  className="hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors"
+                  style={excelFmt.getStyle(post.id, null)}
+                  className={`hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors ${
+                    rowSelected ? 'ring-2 ring-inset ring-indigo-500' : ''
+                  }`}
                 >
-                  <td className="py-1.5 px-3 text-center font-mono text-[11px] text-zinc-400 border-r border-zinc-200/40 dark:border-white/5">
+                  <td
+                    onClick={() => excelFmt.selectRow(post.id, `Row #${idx + 1}: ${post.contentId || post.company || 'Post'}`)}
+                    title="Click to select whole row"
+                    className={`py-1.5 px-3 text-center font-mono text-[11px] border-r border-zinc-200/40 dark:border-white/5 cursor-pointer font-bold ${
+                      rowSelected ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-indigo-400'
+                    }`}
+                  >
                     {idx + 1}
                   </td>
 
-                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-bold">
+                  <td style={excelFmt.getStyle(post.id, 'company')} className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-bold">
                     <EditableCell
                       value={post.company}
                       disabled={!canManage}
@@ -600,7 +630,8 @@ export default function PostTrackerSheetView({
                     </td>
                   )}
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

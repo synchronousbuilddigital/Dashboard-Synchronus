@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Video,
   Plus,
@@ -368,8 +369,8 @@ export default function MeetingsView({
       )}
 
       {/* Create / Schedule Meeting Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      {showModal && createPortal(
+        <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`w-full max-w-lg rounded-2xl border p-6 space-y-5 max-h-[90vh] overflow-y-auto ${cardBg}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -530,7 +531,8 @@ export default function MeetingsView({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

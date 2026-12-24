@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTheme } from './context/ThemeContext';
 import ShowcaseShell from './components/ShowcaseShell';
 import FluentaApp from './components/fluenta/FluentaApp';
@@ -16,6 +16,7 @@ import AddEventModal from './components/AddEventModal';
 import AddCampaignModal from './components/AddCampaignModal';
 import VideoCallModal from './components/VideoCallModal';
 import JoinMeetingRedirect from './components/JoinMeetingRedirect';
+import ClickRippleOverlay from './components/ClickRippleOverlay';
 
 export default function App() {
   const { themeMode, setThemeMode, fluentaTheme, toggleFluentaDark } = useTheme();
@@ -933,6 +934,22 @@ export default function App() {
     }
   };
 
+  // Single live source of truth for Brands / Companies across the entire dashboard
+  const availableBrands = useMemo(() => {
+    const map = new Map();
+    const add = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s) return;
+      const key = s.toLowerCase();
+      if (!map.has(key)) map.set(key, s);
+    };
+    (clients || []).forEach((c) => add(c.name || c.brand));
+    (posts || []).forEach((p) => add(p.company));
+    (adCampaigns || []).forEach((c) => add(c.clientName));
+    (devProjects || []).forEach((d) => add(d.brand));
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [clients, posts, adCampaigns, devProjects]);
+
   const commonProps = {
     tasks,
     onUpdateTaskColumn: handleUpdateTaskColumn,
@@ -1025,6 +1042,7 @@ export default function App() {
 
   return (
     <ShowcaseShell>
+      <ClickRippleOverlay />
       {backendError && !needsLogin && (
         <div className="fixed top-4 right-4 z-[60] px-4 py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-bold shadow-xl flex items-center gap-3">
           <span>{backendError}</span>
@@ -1068,6 +1086,7 @@ export default function App() {
         isOpen={isPostModalOpen}
         onClose={() => setIsPostModalOpen(false)}
         onAddPost={handleAddPost}
+        brands={availableBrands}
       />
 
       <AddMemberModal
@@ -1116,6 +1135,7 @@ export default function App() {
         }}
         onSaveCampaign={handleSaveCampaign}
         editCampaign={editingCampaign}
+        brands={availableBrands}
       />
 
       {activeVideoMeeting && (

@@ -373,7 +373,18 @@ export default function FluentaApp({
       a.status.toLowerCase().includes(q);
   });
 
-  const brandsList = ['ALL', ...Array.from(new Set(posts.map(p => p.company)))];
+  const brandsList = useMemo(() => {
+    const map = new Map();
+    const add = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s) return;
+      const k = s.toLowerCase();
+      if (!map.has(k)) map.set(k, s);
+    };
+    (clients || []).forEach((c) => add(c.name || c.brand));
+    (posts || []).forEach((p) => add(p.company));
+    return ['ALL', ...Array.from(map.values())];
+  }, [clients, posts]);
   const reelCategories = ['ALL', 'AI AND AUTOMATION', 'SOCIAL MEDIA', 'SEO OPTIMIZATION'];
 
   // Live-computed Velocity & Burndown Chart Data from DB records (tasks, posts, calendarEvents)
@@ -477,7 +488,7 @@ export default function FluentaApp({
 
   return (
     <div className={`paper-canvas p-3 sm:p-5 lg:p-6 h-full overflow-hidden flex gap-4 sm:gap-6 transition-colors duration-300 ${
-      isDark ? 'bg-[#100e1b] text-white' : 'bg-[#f4f5fa] text-zinc-900'
+      isDark ? 'bg-[#0B0C0E] text-zinc-100' : 'bg-[#f4f5fa] text-zinc-900'
     }`}>
       {/* LEFT FROSTED GLASS SIDEBAR (Desktop Rail + Mobile Slide-Over Drawer) */}
       <GlassSidebar
@@ -494,6 +505,7 @@ export default function FluentaApp({
         tasks={tasks}
         timeOffList={timeOffList}
         adCampaigns={adCampaigns}
+        clients={clients}
         onOpenUserMenu={() => { setShowUserMenu((prev) => !prev); setShowNotifications(false); }}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
@@ -502,7 +514,7 @@ export default function FluentaApp({
       {/* RIGHT MAIN WORKSPACE COLUMN */}
       <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-3 sm:gap-4">
         {/* Compact Top Status & Action Bar */}
-        <header className={`px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4 transition-all ${
+        <header className={`relative z-40 px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4 transition-all ${
           isDark
             ? 'bg-white/[0.03] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_8px_24px_-8px_rgba(0,0,0,0.45)]'
             : 'bg-white/80 border-black/[0.06] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.08)]'
@@ -549,7 +561,7 @@ export default function FluentaApp({
 
           {showThemeMenu && (
             <div className={`absolute right-0 top-14 w-72 rounded-3xl border shadow-2xl p-3.5 z-50 animate-in fade-in-50 zoom-in-95 ${
-              isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-black/10 text-zinc-900'
+              isDark ? 'bg-[#14171B] border-white/[0.08] text-white' : 'bg-white border-black/10 text-zinc-900'
             }`}>
               <div className="flex items-center justify-between px-1 pb-2.5 mb-2 border-b border-zinc-100 dark:border-white/10">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
@@ -640,8 +652,8 @@ export default function FluentaApp({
 
             <button
               onClick={() => { setShowUserMenu(prev => !prev); setShowNotifications(false); }}
-              className={`w-9 h-9 rounded-full ring-2 ring-white dark:ring-[#100e1b] relative cursor-pointer flex items-center justify-center text-xs font-extrabold text-white shadow-md ${
-                currentUser?.avatarBg || 'bg-indigo-600'
+              className={`w-9 h-9 rounded-full ring-2 ring-white dark:ring-[#0B0C0E] relative cursor-pointer flex items-center justify-center text-xs font-extrabold text-white shadow-sm ${
+                isDark ? 'bg-[#1F242C] border border-white/10' : (currentUser?.avatarBg || 'bg-zinc-900')
               }`}
               title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Account'}
             >
@@ -652,7 +664,7 @@ export default function FluentaApp({
           {/* User Profile & Session Menu Popover */}
           {showUserMenu && (
             <div className={`absolute right-0 top-14 w-72 rounded-3xl border shadow-2xl p-4 z-50 animate-in fade-in-50 zoom-in-95 ${
-              isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-black/5 text-zinc-900'
+              isDark ? 'bg-[#14171B] border-white/[0.08] text-white' : 'bg-white border-black/5 text-zinc-900'
             }`}>
               <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-white/5">
                 <div>
@@ -707,7 +719,7 @@ export default function FluentaApp({
           {/* Custom Notifications Popover (replaces native browser alert) */}
           {showNotifications && (
             <div className={`absolute right-0 top-14 w-80 rounded-3xl border shadow-2xl p-4 z-50 animate-in fade-in-50 zoom-in-95 ${
-              isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-black/5 text-zinc-900'
+              isDark ? 'bg-[#14171B] border-white/[0.08] text-white' : 'bg-white border-black/5 text-zinc-900'
             }`}>
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-zinc-100 dark:border-white/5">
                 <span className="text-xs font-extrabold uppercase tracking-wider">Synchronous Alerts</span>
@@ -716,7 +728,7 @@ export default function FluentaApp({
                     <button
                       type="button"
                       onClick={onMarkNotificationsRead}
-                      className="text-[10px] font-bold text-[#635BFF] hover:underline"
+                      className="text-[10px] font-bold text-blue-400 hover:underline"
                     >
                       Mark read
                     </button>
@@ -747,14 +759,14 @@ export default function FluentaApp({
                       className={`p-2.5 rounded-2xl cursor-pointer transition-colors ${
                         n.isRead
                           ? 'bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10'
-                          : 'bg-[#635BFF]/10 border border-[#635BFF]/30 hover:bg-[#635BFF]/15'
+                          : 'bg-blue-500/10 border border-blue-500/25 hover:bg-blue-500/15'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-[#635BFF] flex items-center gap-1">
+                        <span className="text-blue-400 flex items-center gap-1">
                           <Video className="w-3 h-3" /> {n.title}
                         </span>
-                        {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-[#635BFF]" />}
+                        {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />}
                       </div>
                       <p className="text-xs font-medium mt-0.5 text-zinc-600 dark:text-zinc-300">{n.message}</p>
                       {targetMeeting && (
@@ -790,6 +802,7 @@ export default function FluentaApp({
         {/* MAIN VIEW CONTENT AREA (Scrollable independently)   */}
         {/* =================================================== */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-8">
+          <div key={activeTab} className="motion-page-enter">
 
         {/* =================================================== */}
         {/* VIEW 1: FLUENTA OVERVIEW (Exact Cards from Video)   */}
@@ -832,8 +845,10 @@ export default function FluentaApp({
                 {effectiveHasPerm('manage_tasks') && (
                   <button
                     onClick={() => onOpenTaskModal()}
-                    className={`px-4 py-2 rounded-full text-xs font-bold shadow-sm flex items-center gap-1.5 ${
-                      isDark ? 'bg-white text-zinc-950' : 'bg-[#19181d] text-white'
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border ${
+                      isDark
+                        ? 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] text-zinc-100'
+                        : 'bg-white hover:bg-zinc-50 border-zinc-200 text-zinc-900'
                     }`}
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -843,7 +858,7 @@ export default function FluentaApp({
                 {(effectiveHasPerm('view_posts') || effectiveHasPerm('manage_posts')) && (
                   <button
                     onClick={onOpenPostModal}
-                    className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm flex items-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Track Post</span>
@@ -876,31 +891,37 @@ export default function FluentaApp({
                     {scopedClients.slice(0, 3).map((proj, idx) => {
                       const styles = [
                         {
-                          wrap: isDark ? 'bg-[#3c3072] text-white' : 'bg-[#d8d3f8] text-zinc-900',
-                          ring: 'ring-purple-400',
-                          sub: isDark ? 'text-purple-200' : 'text-purple-900/70',
-                          meta: isDark ? 'text-purple-200/80' : 'text-purple-950/70',
-                          badge: isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-purple-950',
-                          track: isDark ? 'bg-white/20' : 'bg-purple-950/15',
-                          bar: isDark ? 'bg-purple-300' : 'bg-purple-700'
+                          wrap: isDark
+                            ? 'bg-[#101215] border border-white/[0.07] hover:border-white/[0.15] text-zinc-100'
+                            : 'bg-[#f8f9fb] border border-zinc-200 text-zinc-900',
+                          ring: 'ring-blue-500/60',
+                          sub: isDark ? 'text-zinc-500' : 'text-zinc-500',
+                          meta: isDark ? 'text-zinc-400' : 'text-zinc-600',
+                          badge: isDark ? 'bg-emerald-500/12 text-emerald-400 border border-emerald-500/20' : 'bg-emerald-50 text-emerald-700',
+                          track: isDark ? 'bg-white/[0.07]' : 'bg-zinc-200',
+                          bar: 'bg-blue-500'
                         },
                         {
-                          wrap: isDark ? 'bg-[#253b6a] text-white' : 'bg-[#cde2fa] text-zinc-900',
-                          ring: 'ring-cyan-400',
-                          sub: isDark ? 'text-cyan-200' : 'text-sky-900/70',
-                          meta: isDark ? 'text-cyan-200/80' : 'text-sky-950/70',
-                          badge: isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-sky-950',
-                          track: isDark ? 'bg-white/20' : 'bg-sky-950/15',
-                          bar: isDark ? 'bg-cyan-300' : 'bg-sky-700'
+                          wrap: isDark
+                            ? 'bg-[#101215] border border-white/[0.07] hover:border-white/[0.15] text-zinc-100'
+                            : 'bg-[#f8f9fb] border border-zinc-200 text-zinc-900',
+                          ring: 'ring-blue-500/60',
+                          sub: isDark ? 'text-zinc-500' : 'text-zinc-500',
+                          meta: isDark ? 'text-zinc-400' : 'text-zinc-600',
+                          badge: isDark ? 'bg-blue-500/12 text-blue-400 border border-blue-500/20' : 'bg-blue-50 text-blue-700',
+                          track: isDark ? 'bg-white/[0.07]' : 'bg-zinc-200',
+                          bar: 'bg-blue-400'
                         },
                         {
-                          wrap: isDark ? 'bg-[#254b34] text-white' : 'bg-[#d4f5d6] text-zinc-900',
-                          ring: 'ring-emerald-400',
-                          sub: isDark ? 'text-emerald-200' : 'text-emerald-900/70',
-                          meta: isDark ? 'text-emerald-200/80' : 'text-emerald-950/70',
-                          badge: isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-emerald-950',
-                          track: isDark ? 'bg-white/20' : 'bg-emerald-950/15',
-                          bar: isDark ? 'bg-emerald-300' : 'bg-emerald-700'
+                          wrap: isDark
+                            ? 'bg-[#101215] border border-white/[0.07] hover:border-white/[0.15] text-zinc-100'
+                            : 'bg-[#f8f9fb] border border-zinc-200 text-zinc-900',
+                          ring: 'ring-blue-500/60',
+                          sub: isDark ? 'text-zinc-500' : 'text-zinc-500',
+                          meta: isDark ? 'text-zinc-400' : 'text-zinc-600',
+                          badge: isDark ? 'bg-white/[0.06] text-zinc-300 border border-white/[0.1]' : 'bg-zinc-100 text-zinc-700',
+                          track: isDark ? 'bg-white/[0.07]' : 'bg-zinc-200',
+                          bar: 'bg-emerald-500/80'
                         }
                       ][idx % 3];
                       return (
@@ -963,7 +984,7 @@ export default function FluentaApp({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {/* Active Tasks Progress Card */}
                   <div className={`p-6 rounded-3xl border shadow-xl ${
-                    isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+                    isDark ? 'bg-[#14171B] border-white/[0.07]' : 'bg-white border-black/5'
                   }`}>
                     <div className="flex items-center justify-between mb-4">
                       <div>
@@ -996,7 +1017,7 @@ export default function FluentaApp({
                               <div className="w-full h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mt-1">
                                 <div 
                                   className={`h-full rounded-full transition-all duration-500 ${
-                                    pct === 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-purple-500' : 'bg-amber-500'
+                                    pct === 100 ? 'bg-emerald-500/85' : pct >= 50 ? 'bg-blue-500' : 'bg-amber-500/85'
                                   }`}
                                   style={{ width: `${pct}%` }} 
                                 />
@@ -1011,7 +1032,7 @@ export default function FluentaApp({
 
                   {/* Team Leaderboard Card */}
                   <div className={`p-6 rounded-3xl border shadow-xl ${
-                    isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+                    isDark ? 'bg-[#14171B] border-white/[0.07]' : 'bg-white border-black/5'
                   }`}>
                     <div className="flex items-center justify-between mb-4">
                       <div>
@@ -1020,7 +1041,7 @@ export default function FluentaApp({
                       </div>
                       <button 
                         onClick={() => setActiveTab('Team')}
-                        className="text-xs font-bold text-purple-500 hover:underline"
+                        className="text-xs font-semibold text-blue-400 hover:underline"
                       >
                         All Members
                       </button>
@@ -1030,7 +1051,9 @@ export default function FluentaApp({
                       {[...scopedMembers].sort((a, b) => b.score - a.score).slice(0, 4).map((m) => (
                         <div key={m.id} className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
-                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold text-white shadow-sm ${m.avatarBg}`}>
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shadow-sm ${
+                              isDark ? 'bg-[#1F242C] border border-white/10 text-zinc-200' : `text-white ${m.avatarBg}`
+                            }`}>
                               {m.avatar}
                             </div>
                             <div>
@@ -2141,6 +2164,7 @@ export default function FluentaApp({
         {activeTab === 'Dev Tracker' && (effectiveHasPerm('view_dev_tracker') || currentUser?.role === 'ADMIN') && (
           <DevTrackerView
             devProjects={devProjects}
+            clients={clients}
             members={members}
             canManage={effectiveHasPerm('manage_dev_tracker') || currentUser?.role === 'ADMIN'}
             isDark={isDark}
@@ -2300,12 +2324,13 @@ export default function FluentaApp({
             </div>
           </div>
         )}
+          </div>
         </div>
 
         {/* Mobile Bottom Quick Navigation Bar */}
         <nav className={`md:hidden shrink-0 px-2 py-1.5 rounded-2xl border backdrop-blur-xl flex items-center justify-around gap-1 ${
           isDark
-            ? 'bg-[#171625]/95 border-white/10 text-zinc-400'
+            ? 'bg-[#101215]/95 border-white/[0.08] text-zinc-400'
             : 'bg-white/95 border-black/10 text-zinc-600 shadow-lg'
         }`}>
           {navItems.slice(0, 4).map((item) => {

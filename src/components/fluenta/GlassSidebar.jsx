@@ -24,6 +24,7 @@ export default function GlassSidebar({
   tasks = [],
   timeOffList = [],
   adCampaigns = [],
+  clients = [],
   onOpenUserMenu,
   mobileOpen = false,
   onCloseMobile
@@ -62,9 +63,7 @@ export default function GlassSidebar({
   const companyColors = ['bg-amber-400', 'bg-purple-400', 'bg-sky-400', 'bg-rose-400', 'bg-teal-400'];
   const platformColors = ['bg-indigo-400', 'bg-emerald-400', 'bg-orange-400', 'bg-cyan-400', 'bg-pink-400'];
 
-  const dynamicCompanies = Array.from(
-    new Set(['Bworth', 'SEEMEE', ...adCampaigns.map((c) => String(c.clientName || '').trim()).filter(Boolean)])
-  ).map((comp, idx) => ({
+  const dynamicCompanies = ['Bworth', 'SEEMEE'].map((comp, idx) => ({
     label: comp,
     dot: companyColors[idx % companyColors.length],
     view: { type: 'company', key: comp }
@@ -81,7 +80,7 @@ export default function GlassSidebar({
   const isPaper = themeTemplate === 'paper-planner';
   const isNotes = themeTemplate === 'notes';
   const glassShell = isDark
-    ? 'bg-white/[0.06] border-white/15 text-white shadow-[0_24px_60px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-white/10'
+    ? 'bg-[#111111]/95 border-[#242424] text-[#f0ece3] shadow-[inset_0_1px_0_rgba(240,236,227,0.05),0_24px_60px_rgba(0,0,0,0.75)]'
     : isNotes
     ? 'notes-leather-texture border-[#543c30] text-[#f5ede3]'
     : isPaper
@@ -142,7 +141,7 @@ export default function GlassSidebar({
           )}
 
           {!expanded && badge && (
-            <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#100e1b]" />
+            <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[#E04F26] ring-2 ring-[#111111]" />
           )}
         </button>
 
@@ -150,7 +149,7 @@ export default function GlassSidebar({
         {!expanded && (
           <div className={`pointer-events-none opacity-0 group-hover/nav:opacity-100 translate-x-1 group-hover/nav:translate-x-0 transition-all duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap backdrop-blur-xl border shadow-xl flex items-center gap-2 ${
             isDark
-              ? 'bg-[#1b1a28]/90 border-white/15 text-white'
+              ? 'bg-[#16191E]/95 border-white/10 text-white'
               : 'bg-white/95 border-black/10 text-zinc-900'
           }`}>
             <span>{item.id}</span>
@@ -288,8 +287,8 @@ export default function GlassSidebar({
         )}
 
         {/* Subtle Ambient Glass Glow behind Sidebar (hidden in calm Paper Planner / Notes modes) */}
-        {!isPaper && !isNotes && (
-          <div className="pointer-events-none absolute -inset-1 rounded-[34px] bg-gradient-to-b from-indigo-500/20 via-purple-500/10 to-emerald-500/15 blur-xl opacity-70" />
+        {!isPaper && !isNotes && !isDark && (
+          <div className="pointer-events-none absolute -inset-1 rounded-[34px] bg-gradient-to-b from-indigo-500/15 via-slate-500/5 to-transparent blur-xl opacity-60" />
         )}
 
         {/* Floating Collapse / Expand Circular Button on Top-Right Edge (Desktop only) */}
@@ -319,11 +318,15 @@ export default function GlassSidebar({
         <div className="space-y-3.5">
           {/* Brand Header */}
           <div className={`flex items-center ${expanded ? 'gap-3 px-1 pt-0.5' : 'justify-center pt-1'}`}>
-            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold shadow-md shrink-0 ${
-              isDark ? 'bg-gradient-to-tr from-indigo-500 to-purple-500 text-white' : 'bg-[#19181d] text-white'
+            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold shadow-sm shrink-0 ${
+              isDark ? 'bg-[#1A1A1A] border border-[#2D2D2D] text-[#f0ece3]' : 'bg-[#19181d] text-white'
             }`}>
               <div className="w-4 h-4 border-2 border-current rounded-[4px] flex items-center justify-center">
-                <div className="w-1.5 h-1.5 bg-current rounded-[1px]" />
+                {isDark ? (
+                  <div className="w-1.5 h-1.5 bg-[#E04F26] rounded-full" />
+                ) : (
+                  <div className="w-1.5 h-1.5 bg-current rounded-[1px]" />
+                )}
               </div>
             </div>
             {expanded && (
