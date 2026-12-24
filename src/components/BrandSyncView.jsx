@@ -468,10 +468,14 @@ export default function BrandSyncView({
         <button
           type="button"
           onClick={() => onOpenClientModal(null)}
-          className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
+          className={`px-4 py-2 rounded-full text-xs font-bold shadow-md flex items-center gap-1.5 ${
+            isDark
+              ? 'bg-[#0A84FF] hover:bg-[#0077ED] text-white'
+              : 'bg-zinc-950 hover:bg-zinc-800 text-white'
+          }`}
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>+ ADD NEW UNIT</span>
+          <span>Add New Brand</span>
         </button>
       </div>
 

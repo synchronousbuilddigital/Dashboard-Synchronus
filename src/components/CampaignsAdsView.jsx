@@ -244,7 +244,11 @@ export default function CampaignsAdsView({
   }, [adCampaigns]);
 
   const companyCards = useMemo(() => {
-    const companies = Array.from(new Set(['Bworth', 'SEEMEE', ...adCampaigns.map((c) => c.clientName).filter(Boolean)]));
+    const perfClients = (clients || [])
+      .filter((c) => (Array.isArray(c.services) && c.services.includes('Performance Marketing')) || /performance\s*marketing/i.test(String(c.type || '')))
+      .map((c) => String(c.name || c.brand || '').trim())
+      .filter(Boolean);
+    const companies = Array.from(new Set(['Bworth', 'SEEMEE', ...perfClients, ...adCampaigns.map((c) => c.clientName).filter(Boolean)]));
     return companies.map((comp) => {
       const items = adCampaigns.filter((c) => c.clientName === comp);
       const spend = items.reduce((s, c) => s + Number(c.spend || 0), 0);

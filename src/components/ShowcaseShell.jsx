@@ -20,13 +20,13 @@ export default function ShowcaseShell({ children }) {
 
   return (
     <div
-      className={`relative h-screen w-full text-white flex flex-col items-center justify-center p-0 sm:p-4 lg:p-5 select-none overflow-hidden transition-colors duration-500 ${outerBackground}`}
+      className={`relative h-screen h-dvh w-full text-white flex flex-col items-center justify-center p-0 sm:p-3 lg:p-4 xl:p-5 select-none overflow-hidden transition-colors duration-500 ${outerBackground}`}
     >
       {/* Main Rounded Fluenta App Window (Fixed viewport height; right pane scrolls) */}
       <div
-        className={`relative w-full max-w-[1480px] h-full rounded-none sm:rounded-[28px] overflow-hidden transition-all duration-300 border-0 sm:border ${
+        className={`relative w-full max-w-[1520px] h-full rounded-none sm:rounded-[26px] overflow-hidden transition-all duration-300 border-0 sm:border ${
           isIosGlass
-            ? 'bg-white/[0.04] border-white/[0.16] ring-1 ring-inset ring-white/[0.1] backdrop-blur-2xl shadow-[0_32px_90px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.22)]'
+            ? 'bg-white/[0.035] border-white/[0.16] ring-1 ring-inset ring-white/[0.1] shadow-[0_32px_90px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.22)]'
             : isDark
             ? 'bg-[#0C0C0C] border-[#262626] ring-1 ring-inset ring-white/[0.04] shadow-[0_32px_90px_-15px_rgba(0,0,0,0.9)]'
             : isNotes

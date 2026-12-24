@@ -63,7 +63,16 @@ export default function GlassSidebar({
   const companyColors = ['bg-amber-400', 'bg-purple-400', 'bg-sky-400', 'bg-rose-400', 'bg-teal-400'];
   const platformColors = ['bg-indigo-400', 'bg-emerald-400', 'bg-orange-400', 'bg-cyan-400', 'bg-pink-400'];
 
-  const dynamicCompanies = ['Bworth', 'SEEMEE'].map((comp, idx) => ({
+  const perfMarketingClients = (clients || [])
+    .filter((c) => {
+      const hasFlag = Array.isArray(c.services) && c.services.includes('Performance Marketing');
+      const hasType = /performance\s*marketing/i.test(String(c.type || ''));
+      return hasFlag || hasType;
+    })
+    .map((c) => String(c.name || c.brand || '').trim())
+    .filter(Boolean);
+
+  const dynamicCompanies = Array.from(new Set(['Bworth', 'SEEMEE', ...perfMarketingClients])).map((comp, idx) => ({
     label: comp,
     dot: companyColors[idx % companyColors.length],
     view: { type: 'company', key: comp }

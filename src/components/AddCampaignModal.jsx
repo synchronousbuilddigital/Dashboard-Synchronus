@@ -98,8 +98,9 @@ export default function AddCampaignModal({ isOpen, onClose, onSaveCampaign, edit
                 className={inputClass}
               />
               <datalist id="campaign-company-suggestions">
-                <option value="Bworth" />
-                <option value="SEEMEE" />
+                {Array.from(new Set(['Bworth', 'SEEMEE', ...(brands || [])])).map((b) => (
+                  <option key={b} value={b} />
+                ))}
               </datalist>
             </div>
             <div>

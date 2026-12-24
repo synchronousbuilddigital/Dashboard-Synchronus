@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useTheme } from './context/ThemeContext';
 import ShowcaseShell from './components/ShowcaseShell';
 import FluentaApp from './components/fluenta/FluentaApp';
@@ -14,9 +14,10 @@ import TaskChatModal from './components/TaskChatModal';
 import LoginModal from './components/LoginModal';
 import AddEventModal from './components/AddEventModal';
 import AddCampaignModal from './components/AddCampaignModal';
-import VideoCallModal from './components/VideoCallModal';
 import JoinMeetingRedirect from './components/JoinMeetingRedirect';
 import ClickRippleOverlay from './components/ClickRippleOverlay';
+
+const VideoCallModal = lazy(() => import('./components/VideoCallModal'));
 
 export default function App() {
   const { themeMode, setThemeMode, fluentaTheme, toggleFluentaDark } = useTheme();
@@ -537,12 +538,44 @@ export default function App() {
 
   const handleAddProject = async (projectData) => {
     const isEdit = Boolean(editingProject && editingProject.id);
+    const wantsDevTracker = Array.isArray(projectData.services) && projectData.services.includes('Development');
+    const maybeSyncDevTracker = async () => {
+      if (!wantsDevTracker || !backendOnline) return;
+      const alreadyExists = devProjects.some(
+        (d) => String(d.brand || '').trim().toLowerCase() === String(projectData.name || '').trim().toLowerCase()
+      );
+      if (alreadyExists) return;
+      try {
+        await api.createDevProject({
+          brand: projectData.name,
+          projectName: `${projectData.name} Development`,
+          stage: 'PLANNING',
+          health: 'ON TRACK',
+          progress: Number(projectData.executionLevel) || 0,
+          techStack: '',
+          leadDev: projectData.lead || '',
+          assignees: projectData.lead ? [projectData.lead] : [],
+          targetDate: projectData.estCompletion && projectData.estCompletion !== 'EST. TBD' ? projectData.estCompletion : '',
+          milestones: [
+            { id: `m-${Date.now()}-1`, label: 'Architecture & DB Schema', done: false },
+            { id: `m-${Date.now()}-2`, label: 'Backend APIs', done: false },
+            { id: `m-${Date.now()}-3`, label: 'Frontend UI', done: false },
+            { id: `m-${Date.now()}-4`, label: 'QA & Testing', done: false },
+            { id: `m-${Date.now()}-5`, label: 'Production Deploy', done: false }
+          ]
+        });
+      } catch (e) {
+        console.error('Auto-create Dev Tracker project failed:', e);
+      }
+    };
+
     if (isEdit) {
       setClients(prev => prev.map(c => c.id === editingProject.id ? { ...c, ...projectData } : c));
       setEditingProject(null);
       if (backendOnline) {
         try {
           await api.updateProject(editingProject.id, projectData);
+          await maybeSyncDevTracker();
           await loadFromBackend();
         } catch (err) {
           console.error(err);
@@ -553,6 +586,7 @@ export default function App() {
       if (backendOnline) {
         try {
           await api.addProject(projectData);
+          await maybeSyncDevTracker();
           await loadFromBackend();
         } catch (err) {
           console.error(err);
@@ -950,6 +984,23 @@ export default function App() {
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [clients, posts, adCampaigns, devProjects]);
 
+  const performanceMarketingBrands = useMemo(() => {
+    const map = new Map();
+    const add = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s) return;
+      if (!map.has(s.toLowerCase())) map.set(s.toLowerCase(), s);
+    };
+    add('Bworth');
+    add('SEEMEE');
+    (clients || []).forEach((c) => {
+      const hasFlag = Array.isArray(c.services) && c.services.includes('Performance Marketing');
+      const hasType = /performance\s*marketing/i.test(String(c.type || ''));
+      if (hasFlag || hasType) add(c.name || c.brand);
+    });
+    return Array.from(map.values());
+  }, [clients]);
+
   const commonProps = {
     tasks,
     onUpdateTaskColumn: handleUpdateTaskColumn,
@@ -1135,19 +1186,21 @@ export default function App() {
         }}
         onSaveCampaign={handleSaveCampaign}
         editCampaign={editingCampaign}
-        brands={availableBrands}
+        brands={performanceMarketingBrands}
       />
 
       {activeVideoMeeting && (
-        <VideoCallModal
-          meeting={activeVideoMeeting}
-          jaasTenant={jaasTenant}
-          currentUser={currentUser}
-          onClose={() => setActiveVideoMeeting(null)}
-          onEndMeeting={handleEndMeeting}
-          onParticipantJoin={handleParticipantJoin}
-          onParticipantLeave={handleParticipantLeave}
-        />
+        <Suspense fallback={null}>
+          <VideoCallModal
+            meeting={activeVideoMeeting}
+            jaasTenant={jaasTenant}
+            currentUser={currentUser}
+            onClose={() => setActiveVideoMeeting(null)}
+            onEndMeeting={handleEndMeeting}
+            onParticipantJoin={handleParticipantJoin}
+            onParticipantLeave={handleParticipantLeave}
+          />
+        </Suspense>
       )}
     </ShowcaseShell>
   );

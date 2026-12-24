@@ -72,6 +72,7 @@ export default function DevTimelineView({
   const [rangeWeeks, setRangeWeeks] = useState(6); // 2 | 6
   const [windowStart, setWindowStart] = useState(() => addDays(getMonday(todayUtc), -7));
   const [personFilter, setPersonFilter] = useState('ALL');
+  const [projectFilter, setProjectFilter] = useState('ALL');
   const [collapsedIds, setCollapsedIds] = useState({});
   const [dragState, setDragState] = useState(null); // { projId, mId, mode: 'move'|'left'|'right', startX, origStart, origEnd, curStart, curEnd, trackWidth }
   const trackRefs = useRef({});
@@ -385,6 +386,29 @@ export default function DevTimelineView({
             })}
           </div>
 
+          {/* Expand / Collapse All */}
+          {scheduledProjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const allCollapsed = scheduledProjects.every((p) => collapsedIds[p.id]);
+                if (allCollapsed) setCollapsedIds({});
+                else {
+                  const next = {};
+                  scheduledProjects.forEach((p) => { next[p.id] = true; });
+                  setCollapsedIds(next);
+                }
+              }}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                isDark
+                  ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                  : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+              }`}
+            >
+              {scheduledProjects.every((p) => collapsedIds[p.id]) ? 'Expand All' : 'Collapse All'}
+            </button>
+          )}
+
           {/* 2w / 6w Switch */}
           <div className={`inline-flex p-0.5 rounded-full border ${isDark ? 'bg-white/[0.04] border-white/10' : 'bg-zinc-100 border-zinc-200'}`}>
             {[2, 6].map((w) => (
@@ -407,12 +431,60 @@ export default function DevTimelineView({
         </div>
       </div>
 
+      {/* Project Quick-Focus Bar (segregate / focus on one project at a time) */}
+      {scheduledProjects.length > 1 && (
+        <div className={`px-5 py-2.5 border-b flex items-center gap-2 flex-wrap ${hairline} ${isDark ? 'bg-white/[0.015]' : 'bg-zinc-50/70'}`}>
+          <span className={`text-[10px] font-bold uppercase tracking-wider mr-1 ${muted}`}>Projects:</span>
+          <button
+            type="button"
+            onClick={() => setProjectFilter('ALL')}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+              projectFilter === 'ALL'
+                ? isDark
+                  ? 'bg-white text-zinc-950 border-white'
+                  : 'bg-zinc-900 text-white border-zinc-900'
+                : isDark
+                ? 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/10'
+                : 'bg-white border-zinc-200 text-zinc-600'
+            }`}
+          >
+            All ({scheduledProjects.length})
+          </button>
+          {scheduledProjects.map((p) => {
+            const active = projectFilter === p.id;
+            const pPct = p.totalCount > 0 ? Math.round((p.doneCount / p.totalCount) * 100) : Number(p.progress || 0);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setProjectFilter(active ? 'ALL' : p.id)}
+                style={active ? { backgroundColor: p.palette.solid, borderColor: p.palette.solid, color: '#fff' } : { borderColor: p.palette.border }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                  active
+                    ? 'shadow-sm'
+                    : isDark
+                    ? 'bg-white/[0.02] text-zinc-200 hover:bg-white/[0.06]'
+                    : 'bg-white text-zinc-700 hover:bg-zinc-100'
+                }`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: active ? '#fff' : p.palette.dot }}
+                />
+                <span>{p.brand}</span>
+                <span className="text-[10px] opacity-80 font-mono">{pPct}%</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Scrollable Timeline Canvas */}
       <div className="overflow-x-auto">
         <div className="min-w-[820px]">
           {/* Column Header Row */}
-          <div className={`grid grid-cols-[220px_1fr] border-b ${hairline}`}>
-            <div className={`px-5 py-2.5 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+          <div className={`grid grid-cols-[260px_1fr] border-b ${hairline} px-3`}>
+            <div className={`px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
               Project / Milestone
             </div>
             <div className="relative h-9 flex items-center">
@@ -436,41 +508,59 @@ export default function DevTimelineView({
             </div>
           </div>
 
-          {/* Project Rows */}
-          {scheduledProjects.length === 0 ? (
+          {/* Project Cards (clearly segregated per project) */}
+          <div className="p-4 sm:p-5 space-y-6">
+          {scheduledProjects.filter((p) => projectFilter === 'ALL' || p.id === projectFilter).length === 0 ? (
             <div className={`p-10 text-center text-xs ${muted}`}>
               No tech projects to display on the timeline yet.
             </div>
           ) : (
-            scheduledProjects.map((proj) => {
+            scheduledProjects
+              .filter((p) => projectFilter === 'ALL' || p.id === projectFilter)
+              .map((proj) => {
               const isCollapsed = Boolean(collapsedIds[proj.id]);
               const summaryCoords = getBarCoords(proj.projStart, proj.projEnd);
               const totalSpanDays = Math.max(1, diffDays(proj.projStart, proj.projEnd) + 1);
               const visibleMilestones = personFilter === 'ALL'
                 ? proj.milestones
                 : proj.milestones.filter((m) => String(m.assignee || '').toLowerCase() === personFilter.toLowerCase());
+              const pct = proj.totalCount > 0 ? Math.round((proj.doneCount / proj.totalCount) * 100) : Number(proj.progress || 0);
 
               return (
-                <div key={proj.id} className={`border-b last:border-b-0 ${hairline}`}>
+                <div
+                  key={proj.id}
+                  style={{ borderLeftColor: proj.palette.dot, borderColor: proj.palette.border }}
+                  className={`rounded-2xl border border-l-[5px] overflow-hidden shadow-lg transition-all ${
+                    isDark ? 'bg-[#121319]' : 'bg-white'
+                  }`}
+                >
                   {/* Project Summary Row */}
-                  <div className="grid grid-cols-[220px_1fr] items-center min-h-[46px] hover:bg-white/[0.02] transition-colors">
+                  <div
+                    style={{ backgroundColor: proj.palette.soft, borderBottomColor: proj.palette.border }}
+                    className="grid grid-cols-[260px_1fr] items-center min-h-[58px] border-b transition-colors"
+                  >
                     <button
                       type="button"
                       onClick={() => setCollapsedIds((p) => ({ ...p, [proj.id]: !p[proj.id] }))}
-                      className="flex items-center gap-2 px-4 py-2 text-left min-w-0"
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-left min-w-0"
                     >
                       {isCollapsed ? (
-                        <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${muted}`} />
+                        <ChevronRight className={`w-4 h-4 shrink-0 ${muted}`} />
                       ) : (
-                        <ChevronDown className={`w-3.5 h-3.5 shrink-0 ${muted}`} />
+                        <ChevronDown className={`w-4 h-4 shrink-0 ${muted}`} />
                       )}
-                      <span
-                        className="w-2.5 h-2.5 rounded-[3px] shrink-0"
-                        style={{ backgroundColor: proj.palette.dot }}
-                      />
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="text-xs font-extrabold truncate">{proj.projectName}</div>
-                        <div className={`text-[10px] truncate ${muted}`}>{proj.brand}</div>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            style={{ backgroundColor: proj.palette.solid }}
+                            className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase tracking-wider text-white"
+                          >
+                            {proj.brand}
+                          </span>
+                          <span className={`text-[10px] font-mono font-bold ${muted}`}>{pct}%</span>
+                          <span className={`text-[10px] ${muted}`}>• {proj.doneCount}/{proj.totalCount} done</span>
+                        </div>
                       </div>
                     </button>
 
@@ -536,10 +626,21 @@ export default function DevTimelineView({
                     return (
                       <div
                         key={m.id}
-                        className={`grid grid-cols-[220px_1fr] items-center min-h-[40px] border-t ${isDark ? 'border-white/[0.03]' : 'border-zinc-100'} hover:bg-white/[0.02]`}
+                        className={`grid grid-cols-[260px_1fr] items-center min-h-[42px] border-t ${isDark ? 'border-white/[0.05]' : 'border-zinc-200/70'} hover:bg-white/[0.025]`}
                       >
-                        <div className="pl-11 pr-3 py-1.5 min-w-0">
-                          <div className={`text-[11px] font-medium truncate ${m.status === 'done' ? 'line-through opacity-55' : ''}`}>
+                        <div className="pl-10 pr-3 py-1.5 min-w-0 flex items-center gap-2">
+                          <span
+                            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] font-black shrink-0 ${
+                              m.status === 'done'
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                                : m.status === 'in_progress'
+                                ? 'border border-white/40 bg-white/10'
+                                : 'border border-zinc-600'
+                            }`}
+                          >
+                            {m.status === 'done' ? '✓' : ''}
+                          </span>
+                          <div className={`text-[11px] font-medium truncate ${m.status === 'done' ? 'line-through opacity-50' : ''}`}>
                             {m.label}
                           </div>
                         </div>
@@ -637,6 +738,7 @@ export default function DevTimelineView({
               );
             })
           )}
+          </div>
         </div>
       </div>
 

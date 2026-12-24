@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { getDepartmentScope, getCombinedPermissionsForRoles, parseWorkRoles } from '../../constants/permissions';
 import { 
   Home, 
@@ -45,20 +45,22 @@ import {
   Menu,
   Video
 } from 'lucide-react';
-import MeetingsView from '../MeetingsView';
 import { useTheme } from '../../context/ThemeContext';
-import CalendarEventsView from '../CalendarEventsView';
-import CampaignsAdsView from '../CampaignsAdsView';
-import AccessControlView from '../AccessControlView';
 import OverviewAnalyticsWidget from './OverviewAnalyticsWidget';
 import GlassSidebar from './GlassSidebar';
-import BrandSyncView from '../BrandSyncView';
-import AttendanceMonSatView from '../AttendanceMonSatView';
-import PostTrackerSheetView from '../PostTrackerSheetView';
 import PaginationBar from '../PaginationBar';
-import SalaryManagementView from '../SalaryManagementView';
-import DevTrackerView from '../DevTrackerView';
 import { api } from '../../api/client';
+
+// Code-split heavy workspace views so initial dashboard load stays fast
+const MeetingsView = lazy(() => import('../MeetingsView'));
+const CalendarEventsView = lazy(() => import('../CalendarEventsView'));
+const CampaignsAdsView = lazy(() => import('../CampaignsAdsView'));
+const AccessControlView = lazy(() => import('../AccessControlView'));
+const BrandSyncView = lazy(() => import('../BrandSyncView'));
+const AttendanceMonSatView = lazy(() => import('../AttendanceMonSatView'));
+const PostTrackerSheetView = lazy(() => import('../PostTrackerSheetView'));
+const SalaryManagementView = lazy(() => import('../SalaryManagementView'));
+const DevTrackerView = lazy(() => import('../DevTrackerView'));
 
 export default function FluentaApp({ 
   tasks, 
@@ -803,6 +805,13 @@ export default function FluentaApp({
         {/* =================================================== */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-8">
           <div key={activeTab} className="motion-page-enter">
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center py-20 text-xs font-bold uppercase tracking-wider text-zinc-400">
+                  Loading {activeTab}...
+                </div>
+              }
+            >
 
         {/* =================================================== */}
         {/* VIEW 1: FLUENTA OVERVIEW (Exact Cards from Video)   */}
@@ -2324,6 +2333,7 @@ export default function FluentaApp({
             </div>
           </div>
         )}
+            </Suspense>
           </div>
         </div>
 
