@@ -20,6 +20,7 @@ import {
 import { getLocalIsoDate } from './DatePickerField';
 import CampaignVisualCharts from './CampaignVisualCharts';
 import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
+import GoogleSheetSyncButton from './GoogleSheetSyncButton';
 
 function EditableCell({
   value,
@@ -1044,6 +1045,9 @@ export default function CampaignsAdsView({
               <option key={n} value={n}>{n === 'ALL' ? 'All Campaign Trackers' : n}</option>
             ))}
           </select>
+        )}
+        {activeSheet === 'campaigns' && (
+          <GoogleSheetSyncButton sheetKey="campaigns" isDark={isDark} />
         )}
       </div>
 

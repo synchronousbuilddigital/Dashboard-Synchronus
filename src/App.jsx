@@ -37,6 +37,7 @@ export default function App() {
 
   const [tasks, setTasks] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [contentMaster, setContentMaster] = useState([]);
   const [postSheetColumns, setPostSheetColumns] = useState([]);
   const [members, setMembers] = useState([]);
   const [timeOffList, setTimeOffList] = useState([]);
@@ -78,6 +79,7 @@ export default function App() {
       setMembers(data.members);
       setTasks(data.tasks);
       setPosts(data.posts);
+      if (data.contentMaster) setContentMaster(data.contentMaster);
       if (data.postSheetColumns) setPostSheetColumns(data.postSheetColumns);
       setTimeOffList(data.timeOff);
       setReels(data.reels);
@@ -123,8 +125,13 @@ export default function App() {
   const connectSse = useCallback((token) => {
     if (!token) return null;
     const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
-    es.addEventListener('data_changed', () => {
-      loadFromBackend();
+    es.addEventListener('data_changed', (ev) => {
+      let detail = {};
+      try { detail = ev?.data ? JSON.parse(ev.data) : {}; } catch { detail = {}; }
+      window.dispatchEvent(new CustomEvent('syn_data_changed', { detail }));
+      if (detail?.entity !== 'chat') {
+        loadFromBackend();
+      }
     });
     return es;
   }, [loadFromBackend]);
@@ -457,6 +464,42 @@ export default function App() {
     if (backendOnline) {
       try {
         await api.deletePostSheetColumn(colId);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleAddContentMaster = async (itemData) => {
+    setContentMaster(prev => [itemData, ...prev]);
+    if (backendOnline) {
+      try {
+        await api.addContentMaster(itemData);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleUpdateContentMaster = async (id, updates) => {
+    setContentMaster(prev => prev.map(item => (item.id === id ? { ...item, ...updates } : item)));
+    if (backendOnline) {
+      try {
+        await api.updateContentMaster(id, updates);
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const handleDeleteContentMaster = async (id) => {
+    setContentMaster(prev => prev.filter(item => item.id !== id));
+    if (backendOnline) {
+      try {
+        await api.deleteContentMaster(id);
         await loadFromBackend();
       } catch (err) {
         console.error(err);
@@ -1007,12 +1050,16 @@ export default function App() {
     onOpenTaskModal: handleOpenTaskModal,
     onDeleteTask: handleDeleteTask,
     posts,
+    contentMaster,
     postSheetColumns,
     onAddPost: handleAddPost,
     onUpdatePost: handleUpdatePost,
     onDeletePost: handleDeletePost,
     onAddPostSheetColumn: handleAddPostSheetColumn,
     onDeletePostSheetColumn: handleDeletePostSheetColumn,
+    onAddContentMaster: handleAddContentMaster,
+    onUpdateContentMaster: handleUpdateContentMaster,
+    onDeleteContentMaster: handleDeleteContentMaster,
     onOpenPostModal: () => setIsPostModalOpen(true),
     members,
     attendance,
@@ -1138,6 +1185,7 @@ export default function App() {
         onClose={() => setIsPostModalOpen(false)}
         onAddPost={handleAddPost}
         brands={availableBrands}
+        contentMaster={contentMaster}
       />
 
       <AddMemberModal

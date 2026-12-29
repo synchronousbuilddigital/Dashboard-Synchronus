@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getLocalIsoDate } from './DatePickerField';
 import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
+import GoogleSheetSyncButton from './GoogleSheetSyncButton';
 
 function getIstHour() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -735,6 +736,14 @@ export default function AttendanceMonSatView({
                   <option key={mn} value={i}>{mn}</option>
                 ))}
               </select>
+
+              {canManageAttendance && (
+                <GoogleSheetSyncButton
+                  sheetKey="attendance"
+                  extraPayload={{ year: selectedYear, month: excelMonth }}
+                  isDark={isDark}
+                />
+              )}
 
               <button
                 type="button"

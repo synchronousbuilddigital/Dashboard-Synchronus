@@ -5,7 +5,7 @@ import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
 const FALLBACK_BRANDS = ['BoxFox', 'Bworth', 'Closet rush', 'EyeLoveYou', 'Rym', 'Synchronous', 'Vegavruddhi'];
 
-export default function TrackPostModal({ isOpen, onClose, onAddPost, brands = [] }) {
+export default function TrackPostModal({ isOpen, onClose, onAddPost, brands = [], contentMaster = [] }) {
   const { isDark } = useTheme();
   const brandOptions = brands.length > 0 ? brands : FALLBACK_BRANDS;
 
@@ -21,6 +21,19 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost, brands = []
   const [postingTime, setPostingTime] = useState('11:00 AM');
   const [liveLink, setLiveLink] = useState('');
   const [postedLink, setPostedLink] = useState('');
+
+  const handleContentIdChange = (val) => {
+    setContentId(val);
+    const key = String(val || '').trim().toUpperCase();
+    if (!key || !contentMaster.length) return;
+    const match = contentMaster.find((cm) => String(cm.contentId || '').trim().toUpperCase() === key);
+    if (match) {
+      if (match.brand) setCompany(match.brand);
+      if (match.contentFor) setPostType(match.contentFor.toUpperCase());
+      const derivedLink = match.editedLink || match.rawLink || '';
+      if (derivedLink) setLiveLink(derivedLink);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -116,14 +129,22 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost, brands = []
               </label>
               <input
                 type="text"
+                list="track-post-content-ids"
                 required
                 value={contentId}
-                onChange={e => setContentId(e.target.value)}
+                onChange={e => handleContentIdChange(e.target.value)}
                 placeholder="e.g. SYN100"
                 className={`w-full p-3 rounded-2xl border outline-none font-bold ${
                   isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                 }`}
               />
+              <datalist id="track-post-content-ids">
+                {contentMaster.map((cm) => (
+                  <option key={cm.id} value={cm.contentId}>
+                    {cm.brand ? `${cm.brand} — ` : ''}{cm.topic || cm.contentFor || ''}
+                  </option>
+                ))}
+              </datalist>
             </div>
           </div>
 

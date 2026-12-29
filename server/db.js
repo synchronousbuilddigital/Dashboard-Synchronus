@@ -336,6 +336,35 @@ export async function initDatabase() {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`,
+    `CREATE TABLE IF NOT EXISTS content_master (
+      id TEXT PRIMARY KEY,
+      brand TEXT DEFAULT '',
+      content_id TEXT NOT NULL,
+      content_type TEXT DEFAULT '',
+      content_for TEXT DEFAULT '',
+      creator_name TEXT DEFAULT '',
+      creation_date TEXT DEFAULT '',
+      day TEXT DEFAULT '',
+      topic TEXT DEFAULT '',
+      raw_link TEXT DEFAULT '',
+      first_edit_date TEXT DEFAULT '',
+      editor_name TEXT DEFAULT '',
+      editor_remarks TEXT DEFAULT '',
+      edited_link TEXT DEFAULT '',
+      review_date TEXT DEFAULT '',
+      review_status TEXT DEFAULT 'Review Pending',
+      review_remarks TEXT DEFAULT '',
+      review_by TEXT DEFAULT '',
+      instagram INTEGER NOT NULL DEFAULT 0,
+      fb INTEGER NOT NULL DEFAULT 0,
+      linkedin INTEGER NOT NULL DEFAULT 0,
+      first_edit_status TEXT DEFAULT '',
+      final_approval TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault},
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_content_master_content_id ON content_master(content_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_posts_content_id ON posts(content_id)`,
     `CREATE TABLE IF NOT EXISTS salaries (
       id TEXT PRIMARY KEY,
       user_id TEXT DEFAULT '',
@@ -397,7 +426,52 @@ export async function initDatabase() {
       link TEXT DEFAULT '',
       is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT ${nowDefault}
-    )`
+    )`,
+    `CREATE TABLE IF NOT EXISTS sheet_formats (
+      sheet_key TEXT PRIMARY KEY,
+      formats_json TEXT NOT NULL DEFAULT '{"rows":{},"cols":{},"cells":{}}',
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS sheet_sync_links (
+      id TEXT PRIMARY KEY,
+      spreadsheet_id TEXT NOT NULL,
+      sheet_tab TEXT DEFAULT 'Sheet1',
+      last_synced_at TEXT DEFAULT '',
+      last_direction TEXT DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS user_notes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT 'Untitled Note',
+      content TEXT DEFAULT '',
+      color TEXT DEFAULT 'slate',
+      is_pinned INTEGER NOT NULL DEFAULT 0,
+      shared_with_json TEXT DEFAULT '[]',
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault},
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS chat_conversations (
+      id TEXT PRIMARY KEY,
+      name TEXT DEFAULT '',
+      is_group INTEGER NOT NULL DEFAULT 0,
+      member_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_by TEXT DEFAULT '',
+      last_message_text TEXT DEFAULT '',
+      last_message_at TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault},
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS chat_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
+      sender_id TEXT NOT NULL,
+      sender_name TEXT NOT NULL,
+      body TEXT NOT NULL,
+      read_by_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_chat_messages_conv ON chat_messages(conversation_id, created_at)`
   ];
 
   const migrations = [
@@ -416,7 +490,12 @@ export async function initDatabase() {
     `ALTER TABLE dev_projects ADD COLUMN assignees_json TEXT DEFAULT '[]'`,
     `ALTER TABLE dev_projects ADD COLUMN daily_updates_json TEXT DEFAULT '[]'`,
     `ALTER TABLE tasks ADD COLUMN assignees_json TEXT DEFAULT '[]'`,
-    `ALTER TABLE tasks ADD COLUMN due_reminder_sent_at TEXT DEFAULT ''`
+    `ALTER TABLE tasks ADD COLUMN due_reminder_sent_at TEXT DEFAULT ''`,
+    `ALTER TABLE clients ADD COLUMN contact_name TEXT DEFAULT ''`,
+    `ALTER TABLE clients ADD COLUMN contact_email TEXT DEFAULT ''`,
+    `ALTER TABLE clients ADD COLUMN contact_phone TEXT DEFAULT ''`,
+    `ALTER TABLE clients ADD COLUMN contact_notes TEXT DEFAULT ''`,
+    `ALTER TABLE user_notes ADD COLUMN shared_with_json TEXT DEFAULT '[]'`
   ];
 
   if (isPostgres) {

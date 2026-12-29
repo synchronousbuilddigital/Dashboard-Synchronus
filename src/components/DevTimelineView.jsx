@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronLeft, Calendar } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronLeft, Calendar, Sparkles } from 'lucide-react';
 
 const PROJECT_PALETTE = [
   { solid: '#6366f1', soft: 'rgba(99,102,241,0.18)', border: 'rgba(99,102,241,0.55)', text: '#a5b4fc', dot: '#818cf8' },
@@ -62,7 +62,8 @@ export default function DevTimelineView({
   members = [],
   canManage = false,
   isDark = true,
-  onUpdateProject
+  onUpdateProject,
+  onOpenAIRoadmap
 }) {
   const todayUtc = useMemo(() => {
     const now = new Date();
@@ -298,8 +299,9 @@ export default function DevTimelineView({
   const hairline = isDark ? 'border-white/[0.06]' : 'border-zinc-200';
 
   return (
-    <div className={`rounded-3xl border overflow-hidden select-none ${cardBg}`}>
-      {/* Top Toolbar */}
+    <div className="space-y-6 select-none">
+      {/* Standalone Top Toolbar Card */}
+      <div className={`rounded-3xl border overflow-hidden shadow-lg ${cardBg}`}>
       <div className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${hairline}`}>
         <div className="flex items-center gap-3 flex-wrap">
           <div>
@@ -478,46 +480,18 @@ export default function DevTimelineView({
           })}
         </div>
       )}
+      </div>
 
-      {/* Scrollable Timeline Canvas */}
-      <div className="overflow-x-auto">
-        <div className="min-w-[820px]">
-          {/* Column Header Row */}
-          <div className={`grid grid-cols-[260px_1fr] border-b ${hairline} px-3`}>
-            <div className={`px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
-              Project / Milestone
-            </div>
-            <div className="relative h-9 flex items-center">
-              {weekTicks.map((tick) => (
-                <div
-                  key={tick.label}
-                  style={{ left: `${tick.pct}%` }}
-                  className={`absolute top-2 text-[10px] font-bold ${muted}`}
-                >
-                  {tick.label}
-                </div>
-              ))}
-              {todayPct >= 0 && todayPct <= 100 && (
-                <div
-                  style={{ left: `${todayPct}%` }}
-                  className="absolute bottom-0 -translate-x-1/2 translate-y-1/2 z-20 px-1.5 py-0.5 rounded-full bg-white text-zinc-950 text-[9px] font-black shadow-md"
-                >
-                  {todayUtc.getUTCDate()}
-                </div>
-              )}
-            </div>
+      {/* Standalone Project Timeline Cards (each project is its own independent board) */}
+      <div className="space-y-6">
+        {scheduledProjects.filter((p) => projectFilter === 'ALL' || p.id === projectFilter).length === 0 ? (
+          <div className={`p-10 rounded-3xl border text-center text-xs ${cardBg} ${muted}`}>
+            No tech projects to display on the timeline yet.
           </div>
-
-          {/* Project Cards (clearly segregated per project) */}
-          <div className="p-4 sm:p-5 space-y-6">
-          {scheduledProjects.filter((p) => projectFilter === 'ALL' || p.id === projectFilter).length === 0 ? (
-            <div className={`p-10 text-center text-xs ${muted}`}>
-              No tech projects to display on the timeline yet.
-            </div>
-          ) : (
-            scheduledProjects
-              .filter((p) => projectFilter === 'ALL' || p.id === projectFilter)
-              .map((proj) => {
+        ) : (
+          scheduledProjects
+            .filter((p) => projectFilter === 'ALL' || p.id === projectFilter)
+            .map((proj, pIdx) => {
               const isCollapsed = Boolean(collapsedIds[proj.id]);
               const summaryCoords = getBarCoords(proj.projStart, proj.projEnd);
               const totalSpanDays = Math.max(1, diffDays(proj.projStart, proj.projEnd) + 1);
@@ -529,88 +503,157 @@ export default function DevTimelineView({
               return (
                 <div
                   key={proj.id}
-                  style={{ borderLeftColor: proj.palette.dot, borderColor: proj.palette.border }}
-                  className={`rounded-2xl border border-l-[5px] overflow-hidden shadow-lg transition-all ${
-                    isDark ? 'bg-[#121319]' : 'bg-white'
-                  }`}
+                  style={{ borderColor: proj.palette.border }}
+                  className={`rounded-3xl border overflow-hidden shadow-xl transition-all ${cardBg}`}
                 >
-                  {/* Project Summary Row */}
+                  {/* Standalone Project Header Strip */}
                   <div
                     style={{ backgroundColor: proj.palette.soft, borderBottomColor: proj.palette.border }}
-                    className="grid grid-cols-[260px_1fr] items-center min-h-[58px] border-b transition-colors"
+                    className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
                   >
                     <button
                       type="button"
                       onClick={() => setCollapsedIds((p) => ({ ...p, [proj.id]: !p[proj.id] }))}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-left min-w-0"
+                      className="flex items-center gap-3 text-left min-w-0"
                     >
-                      {isCollapsed ? (
-                        <ChevronRight className={`w-4 h-4 shrink-0 ${muted}`} />
-                      ) : (
-                        <ChevronDown className={`w-4 h-4 shrink-0 ${muted}`} />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-extrabold truncate">{proj.projectName}</div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
+                      <span
+                        style={{ backgroundColor: proj.palette.solid }}
+                        className="w-7 h-7 rounded-xl text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm font-mono"
+                      >
+                        {String(pIdx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-extrabold tracking-tight">{proj.projectName}</h3>
                           <span
                             style={{ backgroundColor: proj.palette.solid }}
-                            className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase tracking-wider text-white"
+                            className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider text-white"
                           >
                             {proj.brand}
                           </span>
-                          <span className={`text-[10px] font-mono font-bold ${muted}`}>{pct}%</span>
-                          <span className={`text-[10px] ${muted}`}>• {proj.doneCount}/{proj.totalCount} done</span>
+                          {proj.stage && (
+                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border ${isDark ? 'bg-black/30 border-white/15 text-zinc-200' : 'bg-white/80 border-zinc-300 text-zinc-700'}`}>
+                              {proj.stage}
+                            </span>
+                          )}
                         </div>
+                        <p className={`text-[11px] mt-0.5 ${muted}`}>
+                          {proj.doneCount}/{proj.totalCount} milestones done · {totalSpanDays} days span · {fmtShort(proj.projStart)} – {fmtShort(proj.projEnd)}
+                        </p>
                       </div>
                     </button>
 
-                    <div
-                      ref={(el) => { trackRefs.current[proj.id] = el; }}
-                      className="relative h-11 overflow-hidden"
-                    >
-                      {/* Vertical Week Gridlines */}
-                      {weekTicks.map((tick) => (
-                        <div
-                          key={tick.label}
-                          style={{ left: `${tick.pct}%` }}
-                          className={`absolute top-0 bottom-0 border-l ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
-                        />
-                      ))}
-
-                      {/* Today Vertical Line */}
-                      {todayPct >= 0 && todayPct <= 100 && (
-                        <div
-                          style={{ left: `${todayPct}%` }}
-                          className="absolute top-0 bottom-0 w-px bg-white/50 z-10 pointer-events-none"
-                        />
-                      )}
-
-                      {/* Summary Bar + Diamond Milestone */}
-                      {summaryCoords.visible && (
-                        <div
-                          style={{
-                            left: `${summaryCoords.leftPct}%`,
-                            width: `${summaryCoords.widthPct}%`,
-                            backgroundColor: proj.palette.soft,
-                            borderColor: proj.palette.border
-                          }}
-                          className="absolute top-1/2 -translate-y-1/2 h-6 rounded-full border flex items-center px-2.5"
+                    <div className="flex items-center gap-3 shrink-0">
+                      {canManage && onOpenAIRoadmap && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); onOpenAIRoadmap(proj); }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                            isDark
+                              ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/35 text-indigo-300'
+                              : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+                          }`}
+                          title="Generate an editable AI roadmap for this project"
                         >
-                          <span
-                            className="text-[10px] font-bold whitespace-nowrap truncate"
-                            style={{ color: proj.palette.text }}
-                          >
-                            {proj.doneCount}/{proj.totalCount} done · {totalSpanDays} days
-                          </span>
-                          <span
-                            className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rotate-45 rounded-[2px] shadow-sm"
-                            style={{ backgroundColor: proj.palette.dot }}
-                            title={`Target: ${fmtShort(proj.projEnd)}`}
-                          />
-                        </div>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">AI Roadmap</span>
+                        </button>
                       )}
+                      <div className="w-24 hidden sm:block">
+                        <div className="flex items-center justify-between text-[10px] font-mono font-bold mb-1">
+                          <span className={muted}>Progress</span>
+                          <span style={{ color: proj.palette.text }}>{pct}%</span>
+                        </div>
+                        <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-black/35' : 'bg-black/10'}`}>
+                          <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: proj.palette.dot }} />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCollapsedIds((p) => ({ ...p, [proj.id]: !p[proj.id] }))}
+                        className={`p-1.5 rounded-xl border transition ${isDark ? 'bg-black/25 border-white/10 hover:bg-black/40' : 'bg-white/80 border-zinc-300 hover:bg-white'}`}
+                        title={isCollapsed ? 'Expand project' : 'Collapse project'}
+                      >
+                        {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
+
+                  {/* Per-Project Date Ruler + Timeline Grid */}
+                  <div className="overflow-x-auto">
+                    <div className="min-w-[820px]">
+                      <div className={`grid grid-cols-[260px_1fr] border-b ${hairline} ${isDark ? 'bg-black/20' : 'bg-zinc-50/80'}`}>
+                        <div className={`px-5 py-2 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+                          Milestone
+                        </div>
+                        <div className="relative h-8 flex items-center">
+                          {weekTicks.map((tick) => (
+                            <div
+                              key={tick.label}
+                              style={{ left: `${tick.pct}%` }}
+                              className={`absolute top-1.5 text-[10px] font-bold ${muted}`}
+                            >
+                              {tick.label}
+                            </div>
+                          ))}
+                          {todayPct >= 0 && todayPct <= 100 && (
+                            <div
+                              style={{ left: `${todayPct}%` }}
+                              className="absolute bottom-0 -translate-x-1/2 translate-y-1/2 z-20 px-1.5 py-0.5 rounded-full bg-white text-zinc-950 text-[9px] font-black shadow-md"
+                            >
+                              {todayUtc.getUTCDate()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Overall Project Span Row */}
+                      <div className={`grid grid-cols-[260px_1fr] items-center min-h-[42px] border-b ${hairline}`}>
+                        <div className={`px-5 py-2 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+                          Overall Timeline
+                        </div>
+                        <div
+                          ref={(el) => { trackRefs.current[proj.id] = el; }}
+                          className="relative h-10 overflow-hidden"
+                        >
+                          {weekTicks.map((tick) => (
+                            <div
+                              key={tick.label}
+                              style={{ left: `${tick.pct}%` }}
+                              className={`absolute top-0 bottom-0 border-l ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
+                            />
+                          ))}
+                          {todayPct >= 0 && todayPct <= 100 && (
+                            <div
+                              style={{ left: `${todayPct}%` }}
+                              className="absolute top-0 bottom-0 w-px bg-white/50 z-10 pointer-events-none"
+                            />
+                          )}
+                          {summaryCoords.visible && (
+                            <div
+                              style={{
+                                left: `${summaryCoords.leftPct}%`,
+                                width: `${summaryCoords.widthPct}%`,
+                                backgroundColor: proj.palette.soft,
+                                borderColor: proj.palette.border
+                              }}
+                              className="absolute top-1/2 -translate-y-1/2 h-5 rounded-full border flex items-center px-2.5"
+                            >
+                              <span
+                                className="text-[10px] font-bold whitespace-nowrap truncate"
+                                style={{ color: proj.palette.text }}
+                              >
+                                {proj.doneCount}/{proj.totalCount} done · {totalSpanDays} days
+                              </span>
+                              <span
+                                className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 rounded-[2px] shadow-sm"
+                                style={{ backgroundColor: proj.palette.dot }}
+                                title={`Target: ${fmtShort(proj.projEnd)}`}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
                   {/* Nested Milestone Rows */}
                   {!isCollapsed && visibleMilestones.map((m) => {
@@ -645,7 +688,7 @@ export default function DevTimelineView({
                           </div>
                         </div>
 
-                        <div className="relative h-10 overflow-visible">
+                        <div className="relative h-10 overflow-hidden">
                           {/* Vertical Week Gridlines */}
                           {weekTicks.map((tick) => (
                             <div
@@ -734,16 +777,16 @@ export default function DevTimelineView({
                       </div>
                     );
                   })}
+                    </div>
+                  </div>
                 </div>
               );
             })
-          )}
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Legend Footer */}
-      <div className={`px-5 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[10px] ${hairline} ${muted}`}>
+      {/* Compact Legend Footer Card */}
+      <div className={`rounded-2xl border px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] ${cardBg} ${muted}`}>
         <div className="flex items-center gap-4 flex-wrap">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-2 rounded-full bg-indigo-500" /> In Progress

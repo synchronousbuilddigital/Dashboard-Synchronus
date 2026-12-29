@@ -326,23 +326,19 @@ export default function GlassSidebar({
         {/* TOP SECTION: Brand + Search + Navigation Groups */}
         <div className="space-y-3.5">
           {/* Brand Header */}
-          <div className={`flex items-center ${expanded ? 'gap-3 px-1 pt-0.5' : 'justify-center pt-1'}`}>
-            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold shadow-sm shrink-0 ${
-              isDark ? 'bg-[#1A1A1A] border border-[#2D2D2D] text-[#f0ece3]' : 'bg-[#19181d] text-white'
-            }`}>
-              <div className="w-4 h-4 border-2 border-current rounded-[4px] flex items-center justify-center">
-                {isDark ? (
-                  <div className="w-1.5 h-1.5 bg-[#E04F26] rounded-full" />
-                ) : (
-                  <div className="w-1.5 h-1.5 bg-current rounded-[1px]" />
-                )}
-              </div>
-            </div>
-            {expanded && (
-              <div className="min-w-0">
-                <div className="text-sm font-extrabold tracking-tight leading-tight truncate">Synchronous</div>
-                <div className="text-[11px] text-zinc-400 truncate">Operations Workspace</div>
-              </div>
+          <div className={`flex items-center ${expanded ? 'justify-center px-2 pt-1 pb-1' : 'justify-center pt-1'}`}>
+            {expanded ? (
+              <img
+                src={isDark ? '/synchronous-logo-dark-v2.png' : '/synchronous-logo-light.png?v=2'}
+                alt="Synchronous Build Digital Private Limited"
+                className="w-full max-w-[180px] h-auto object-contain select-none"
+              />
+            ) : (
+              <img
+                src="/synchronous-dome.png"
+                alt="Synchronous"
+                className="w-10 h-10 object-contain select-none"
+              />
             )}
           </div>
 

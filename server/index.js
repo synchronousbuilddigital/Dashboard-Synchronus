@@ -9,6 +9,13 @@ import { dbType, initDatabase, queryAll, queryOne, execute, logAudit } from './d
 import { signToken, sanitizeUser, requireAuth, requireRole, requirePermission } from './auth.js';
 import { addSseClient, broadcastEvent } from './events.js';
 import { isEmailConfigured, sendMail, sendTaskDueReminderEmail } from './mailer.js';
+import {
+  isGoogleSheetsConfigured,
+  getServiceAccountEmail,
+  extractSpreadsheetId,
+  getSheetValues,
+  putSheetValues
+} from './googleSheets.js';
 import { ALL_PERMISSIONS, ROLE_PRESETS, parseWorkRoles, getCombinedPermissionsForRoles } from '../src/constants/permissions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -266,7 +273,118 @@ function formatAcquisitionRow(a) {
   };
 }
 
-function formatPost(p) {
+function normalizeContentId(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+function namesMatch(fieldValue, userName) {
+  const f = String(fieldValue || '').trim().toLowerCase();
+  const u = String(userName || '').trim().toLowerCase();
+  if (!f || !u) return false;
+  if (f === u) return true;
+  // Support comma-separated assignees or first-name match
+  const parts = f.split(/[,/&]+/).map((s) => s.trim()).filter(Boolean);
+  return parts.some((p) => p === u);
+}
+
+function isContentAssignedToUser(cmRow, user) {
+  if (!user || user.role === 'ADMIN') return true;
+  return (
+    namesMatch(cmRow?.creator_name, user.name) ||
+    namesMatch(cmRow?.editor_name, user.name) ||
+    namesMatch(cmRow?.review_by, user.name)
+  );
+}
+
+function isPostVisibleToUser(postRow, cmByContentId, user) {
+  if (!user || user.role === 'ADMIN') return true;
+  if (namesMatch(postRow?.assigned_to, user.name)) return true;
+  const cid = normalizeContentId(postRow?.content_id);
+  if (cid && cmByContentId?.has(cid)) {
+    return isContentAssignedToUser(cmByContentId.get(cid), user);
+  }
+  return false;
+}
+
+function buildContentMasterMap(cmRows = []) {
+  const map = new Map();
+  for (const row of cmRows) {
+    const cid = normalizeContentId(row.content_id);
+    if (cid && !map.has(cid)) map.set(cid, row);
+  }
+  return map;
+}
+
+function buildPostsByContentIdMap(postRows = []) {
+  const map = new Map();
+  for (const row of postRows) {
+    const cid = normalizeContentId(row.content_id);
+    if (!cid) continue;
+    if (!map.has(cid)) map.set(cid, []);
+    map.get(cid).push(row);
+  }
+  return map;
+}
+
+function derivePostingInfoFromPosts(matchingPosts = []) {
+  if (!matchingPosts || matchingPosts.length === 0) {
+    return {
+      postingStatus: '',
+      postedDate: '',
+      linkedPostId: '',
+      linkedPostedLink: '',
+      linkedPostCount: 0
+    };
+  }
+  const postedMatch = matchingPosts.find((p) => String(p.status || '').trim().toUpperCase() === 'POSTED');
+  const chosen = postedMatch || matchingPosts[0];
+  return {
+    postingStatus: chosen.status || '',
+    postedDate: chosen.date || '',
+    linkedPostId: chosen.id || '',
+    linkedPostedLink: chosen.posted_link || '',
+    linkedPostCount: matchingPosts.length
+  };
+}
+
+function formatContentMaster(cm, postsByContentId = null) {
+  const cid = normalizeContentId(cm.content_id);
+  const matchingPosts = cid && postsByContentId ? (postsByContentId.get(cid) || []) : [];
+  const postInfo = derivePostingInfoFromPosts(matchingPosts);
+  return {
+    id: cm.id,
+    brand: cm.brand || '',
+    contentId: cm.content_id || '',
+    contentType: cm.content_type || '',
+    contentFor: cm.content_for || '',
+    creatorName: cm.creator_name || '',
+    creationDate: cm.creation_date || '',
+    day: cm.day || '',
+    topic: cm.topic || '',
+    rawLink: cm.raw_link || '',
+    firstEditDate: cm.first_edit_date || '',
+    editorName: cm.editor_name || '',
+    editorRemarks: cm.editor_remarks || '',
+    editedLink: cm.edited_link || '',
+    reviewDate: cm.review_date || '',
+    reviewStatus: cm.review_status || '',
+    reviewRemarks: cm.review_remarks || '',
+    reviewBy: cm.review_by || '',
+    instagram: Boolean(cm.instagram),
+    fb: Boolean(cm.fb),
+    linkedin: Boolean(cm.linkedin),
+    firstEditStatus: cm.first_edit_status || '',
+    finalApproval: cm.final_approval || '',
+    // Live-linked from Post Tracker (Excel VLOOKUP parity)
+    postingStatus: postInfo.postingStatus,
+    postedDate: postInfo.postedDate,
+    linkedPostId: postInfo.linkedPostId,
+    linkedPostedLink: postInfo.linkedPostedLink,
+    linkedPostCount: postInfo.linkedPostCount
+  };
+}
+
+function formatPost(p, cmByContentId = null) {
   let extraCols = {};
   try {
     extraCols = p.extra_cols_json ? JSON.parse(p.extra_cols_json) : {};
@@ -274,6 +392,10 @@ function formatPost(p) {
   } catch {
     extraCols = {};
   }
+  const cid = normalizeContentId(p.content_id);
+  const linkedCm = cid && cmByContentId ? (cmByContentId.get(cid) || null) : null;
+  const cmLink = linkedCm ? (linkedCm.edited_link || linkedCm.raw_link || '') : '';
+  const effectiveLiveLink = cmLink || p.live_link || '';
   return {
     id: p.id,
     date: p.date,
@@ -286,10 +408,25 @@ function formatPost(p) {
     type: p.type,
     assignedTo: p.assigned_to,
     status: p.status,
-    liveLink: p.live_link,
+    liveLink: effectiveLiveLink,
+    rawManualLiveLink: p.live_link || '',
+    isLinkFromContentMaster: Boolean(cmLink),
     postedLink: p.posted_link || '',
     clientRemarks: p.client_remarks || '',
-    extraCols
+    extraCols,
+    linkedContent: linkedCm
+      ? {
+          id: linkedCm.id,
+          brand: linkedCm.brand || '',
+          topic: linkedCm.topic || '',
+          creatorName: linkedCm.creator_name || '',
+          editorName: linkedCm.editor_name || '',
+          reviewBy: linkedCm.review_by || '',
+          reviewStatus: linkedCm.review_status || '',
+          rawLink: linkedCm.raw_link || '',
+          editedLink: linkedCm.edited_link || ''
+        }
+      : null
   };
 }
 
@@ -613,7 +750,11 @@ function formatClient(c) {
     estCompletion: c.est_completion,
     budget: c.budget,
     lead: c.lead,
-    due: c.due
+    due: c.due,
+    contactName: c.contact_name || '',
+    contactEmail: c.contact_email || '',
+    contactPhone: c.contact_phone || '',
+    contactNotes: c.contact_notes || ''
   };
 }
 
@@ -975,10 +1116,11 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   const isAdmin = req.user.role === 'ADMIN';
   await syncDailyAttendanceRollover();
   checkAndSendDueTaskReminders().catch(() => { });
-  const [members, tasks, postRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries, devProjectRows, videoCallRows, participantRows, notificationRows] = await Promise.all([
+  const [members, tasks, postRows, contentMasterRows, postSheetColumns, timeOffRows, reelRows, clientRows, attendanceRows, attendanceLogsRows, auditLogs, eventRows, adRows, dailyRows, funnelRows, acqRows, salaries, devProjectRows, videoCallRows, participantRows, notificationRows] = await Promise.all([
     getAllMembersWithTasks(),
     getAllTasksFormatted(),
     queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
+    queryAll('SELECT * FROM content_master ORDER BY created_at DESC'),
     queryAll('SELECT id, label, sort_order AS "sortOrder" FROM post_sheet_columns ORDER BY sort_order ASC, created_at ASC'),
     canReviewTimeOff
       ? queryAll('SELECT * FROM time_off ORDER BY created_at DESC')
@@ -1004,6 +1146,15 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
     queryAll('SELECT * FROM notifications WHERE user_id = ? OR lower(user_name) = lower(?) ORDER BY created_at DESC LIMIT 30', [req.user.id, req.user.name])
   ]);
 
+  const cmByContentId = buildContentMasterMap(contentMasterRows);
+  const postsByContentId = buildPostsByContentIdMap(postRows);
+  const visiblePostRows = isAdmin
+    ? postRows
+    : postRows.filter((p) => isPostVisibleToUser(p, cmByContentId, req.user));
+  const visibleContentRows = isAdmin
+    ? contentMasterRows
+    : contentMasterRows.filter((cm) => isContentAssignedToUser(cm, req.user));
+
   const participantsByRoom = new Map();
   participantRows.forEach((p) => {
     if (!participantsByRoom.has(p.room_name)) participantsByRoom.set(p.room_name, []);
@@ -1020,7 +1171,8 @@ app.get('/api/dashboard/bootstrap', requireAuth, async (req, res) => {
   res.json({
     members,
     tasks,
-    posts: postRows.map(formatPost),
+    posts: visiblePostRows.map((p) => formatPost(p, cmByContentId)),
+    contentMaster: visibleContentRows.map((cm) => formatContentMaster(cm, postsByContentId)),
     postSheetColumns,
     timeOff: timeOffRows.map(formatTimeOff),
     reels: reelRows.map(formatReel),
@@ -1293,12 +1445,13 @@ app.post('/api/tasks/:id/chats', requireAuth, async (req, res) => {
 });
 
 // ===================================================
-// POST TRACKER
+// POST TRACKER & CONTENT MASTER (Bidirectionally Linked)
 // ===================================================
 app.get('/api/posts', requireAuth, async (req, res) => {
   const { hasPage, page, limit, offset } = parsePagination(req.query, 25, 100);
   const company = req.query.company && req.query.company !== 'ALL' && req.query.company !== 'All' ? String(req.query.company).trim() : '';
   const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+  const isAdmin = req.user.role === 'ADMIN';
 
   const where = [];
   const params = [];
@@ -1313,16 +1466,21 @@ app.get('/api/posts', requireAuth, async (req, res) => {
   }
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
+  const [allRows, cmRows] = await Promise.all([
+    queryAll(`SELECT * FROM posts ${whereSql} ORDER BY created_at DESC`, params),
+    queryAll('SELECT * FROM content_master')
+  ]);
+  const cmByContentId = buildContentMasterMap(cmRows);
+  const visibleRows = isAdmin
+    ? allRows
+    : allRows.filter((p) => isPostVisibleToUser(p, cmByContentId, req.user));
+  const formatted = visibleRows.map((p) => formatPost(p, cmByContentId));
+
   if (!hasPage) {
-    const rows = await queryAll(`SELECT * FROM posts ${whereSql} ORDER BY created_at DESC`, params);
-    return res.json(rows.map(formatPost));
+    return res.json(formatted);
   }
 
-  const [countRow, rows] = await Promise.all([
-    queryOne(`SELECT COUNT(*) AS cnt FROM posts ${whereSql}`, params),
-    queryAll(`SELECT * FROM posts ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset])
-  ]);
-  return res.json(buildPaginatedResponse(rows.map(formatPost), countRow?.cnt, page, limit));
+  return res.json(buildPaginatedResponse(formatted.slice(offset, offset + limit), formatted.length, page, limit));
 });
 
 app.post('/api/posts', requireAuth, requirePermission('manage_posts'), async (req, res) => {
@@ -1364,6 +1522,12 @@ app.patch('/api/posts/:id', requireAuth, requirePermission('manage_posts'), asyn
   const { id } = req.params;
   const existing = await queryOne('SELECT * FROM posts WHERE id = ?', [id]);
   if (!existing) return res.status(404).json({ error: 'Post not found' });
+
+  const cmRowsForGuard = await queryAll('SELECT * FROM content_master');
+  const cmByContentIdForGuard = buildContentMasterMap(cmRowsForGuard);
+  if (!isPostVisibleToUser(existing, cmByContentIdForGuard, req.user)) {
+    return res.status(403).json({ error: 'You can only edit posts assigned to you or linked to your content.' });
+  }
 
   const b = req.body || {};
   let currentExtra = {};
@@ -1449,8 +1613,191 @@ app.delete('/api/post-sheet/columns/:id', requireAuth, requirePermission('manage
 
 app.delete('/api/posts/:id', requireAuth, requirePermission('manage_posts'), async (req, res) => {
   const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM posts WHERE id = ?', [id]);
+  if (existing && req.user.role !== 'ADMIN') {
+    const cmRows = await queryAll('SELECT * FROM content_master');
+    if (!isPostVisibleToUser(existing, buildContentMasterMap(cmRows), req.user)) {
+      return res.status(403).json({ error: 'You can only delete posts assigned to you.' });
+    }
+  }
   await execute('DELETE FROM posts WHERE id = ?', [id]);
   await logAudit({ actor: req.user, action: 'POST_DELETED', entityType: 'POST', entityId: id, details: `Deleted post ${id}` });
+  broadcastEvent('data_changed', { entity: 'posts' });
+  res.json({ ok: true });
+});
+
+// ===================================================
+// CONTENT MASTER (No Creation Month — derived from Creation Date)
+// ===================================================
+app.get('/api/content-master', requireAuth, async (req, res) => {
+  const { hasPage, page, limit, offset } = parsePagination(req.query, 25, 100);
+  const brand = req.query.brand && req.query.brand !== 'ALL' && req.query.brand !== 'All' ? String(req.query.brand).trim() : '';
+  const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+  const isAdmin = req.user.role === 'ADMIN';
+
+  const where = [];
+  const params = [];
+  if (brand) {
+    where.push('lower(brand) = lower(?)');
+    params.push(brand);
+  }
+  if (search) {
+    where.push('(lower(brand) LIKE ? OR lower(content_id) LIKE ? OR lower(topic) LIKE ? OR lower(creator_name) LIKE ? OR lower(editor_name) LIKE ? OR lower(review_by) LIKE ?)');
+    const like = `%${search}%`;
+    params.push(like, like, like, like, like, like);
+  }
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [rows, postRows] = await Promise.all([
+    queryAll(`SELECT * FROM content_master ${whereSql} ORDER BY created_at DESC`, params),
+    queryAll('SELECT * FROM posts')
+  ]);
+  const postsByContentId = buildPostsByContentIdMap(postRows);
+  const visibleRows = isAdmin
+    ? rows
+    : rows.filter((cm) => isContentAssignedToUser(cm, req.user));
+  const formatted = visibleRows.map((cm) => formatContentMaster(cm, postsByContentId));
+
+  if (!hasPage) {
+    return res.json(formatted);
+  }
+
+  return res.json(buildPaginatedResponse(formatted.slice(offset, offset + limit), formatted.length, page, limit));
+});
+
+app.post('/api/content-master', requireAuth, requirePermission('manage_posts'), async (req, res) => {
+  const b = req.body || {};
+  const id = b.id || `cm-${Date.now()}`;
+  const contentId = String(b.contentId || '').trim() || `SYN${Math.floor(100 + Math.random() * 900)}`;
+
+  await execute(
+    `INSERT INTO content_master (
+      id, brand, content_id, content_type, content_for, creator_name, creation_date, day,
+      topic, raw_link, first_edit_date, editor_name, editor_remarks, edited_link,
+      review_date, review_status, review_remarks, review_by,
+      instagram, fb, linkedin, first_edit_status, final_approval
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      b.brand ?? '',
+      contentId,
+      b.contentType ?? '',
+      b.contentFor ?? '',
+      b.creatorName ?? (req.user.role === 'ADMIN' ? '' : req.user.name),
+      b.creationDate ?? '',
+      b.day ?? '',
+      b.topic ?? '',
+      b.rawLink ?? '',
+      b.firstEditDate ?? '',
+      b.editorName ?? '',
+      b.editorRemarks ?? '',
+      b.editedLink ?? '',
+      b.reviewDate ?? '',
+      b.reviewStatus ?? 'Review Pending',
+      b.reviewRemarks ?? '',
+      b.reviewBy ?? '',
+      b.instagram ? 1 : 0,
+      b.fb ? 1 : 0,
+      b.linkedin ? 1 : 0,
+      b.firstEditStatus ?? '',
+      b.finalApproval ?? ''
+    ]
+  );
+
+  await logAudit({ actor: req.user, action: 'CONTENT_CREATED', entityType: 'CONTENT_MASTER', entityId: id, details: `${b.brand || ''} ${contentId}: ${b.topic || id}` });
+  broadcastEvent('data_changed', { entity: 'posts' });
+
+  const [created, postRows] = await Promise.all([
+    queryOne('SELECT * FROM content_master WHERE id = ?', [id]),
+    queryAll('SELECT * FROM posts')
+  ]);
+  res.status(201).json(formatContentMaster(created, buildPostsByContentIdMap(postRows)));
+});
+
+app.patch('/api/content-master/:id', requireAuth, requirePermission('manage_posts'), async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM content_master WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Content item not found' });
+
+  if (!isContentAssignedToUser(existing, req.user)) {
+    return res.status(403).json({ error: 'You can only edit content assigned to you.' });
+  }
+
+  const b = req.body || {};
+  const nowIso = new Date().toISOString();
+
+  await execute(
+    `UPDATE content_master SET
+      brand = ?,
+      content_id = ?,
+      content_type = ?,
+      content_for = ?,
+      creator_name = ?,
+      creation_date = ?,
+      day = ?,
+      topic = ?,
+      raw_link = ?,
+      first_edit_date = ?,
+      editor_name = ?,
+      editor_remarks = ?,
+      edited_link = ?,
+      review_date = ?,
+      review_status = ?,
+      review_remarks = ?,
+      review_by = ?,
+      instagram = ?,
+      fb = ?,
+      linkedin = ?,
+      first_edit_status = ?,
+      final_approval = ?,
+      updated_at = ?
+     WHERE id = ?`,
+    [
+      b.brand !== undefined ? b.brand : existing.brand,
+      b.contentId !== undefined ? b.contentId : existing.content_id,
+      b.contentType !== undefined ? b.contentType : existing.content_type,
+      b.contentFor !== undefined ? b.contentFor : existing.content_for,
+      b.creatorName !== undefined ? b.creatorName : existing.creator_name,
+      b.creationDate !== undefined ? b.creationDate : existing.creation_date,
+      b.day !== undefined ? b.day : existing.day,
+      b.topic !== undefined ? b.topic : existing.topic,
+      b.rawLink !== undefined ? b.rawLink : existing.raw_link,
+      b.firstEditDate !== undefined ? b.firstEditDate : existing.first_edit_date,
+      b.editorName !== undefined ? b.editorName : existing.editor_name,
+      b.editorRemarks !== undefined ? b.editorRemarks : existing.editor_remarks,
+      b.editedLink !== undefined ? b.editedLink : existing.edited_link,
+      b.reviewDate !== undefined ? b.reviewDate : existing.review_date,
+      b.reviewStatus !== undefined ? b.reviewStatus : existing.review_status,
+      b.reviewRemarks !== undefined ? b.reviewRemarks : existing.review_remarks,
+      b.reviewBy !== undefined ? b.reviewBy : existing.review_by,
+      b.instagram !== undefined ? (b.instagram ? 1 : 0) : existing.instagram,
+      b.fb !== undefined ? (b.fb ? 1 : 0) : existing.fb,
+      b.linkedin !== undefined ? (b.linkedin ? 1 : 0) : existing.linkedin,
+      b.firstEditStatus !== undefined ? b.firstEditStatus : existing.first_edit_status,
+      b.finalApproval !== undefined ? b.finalApproval : existing.final_approval,
+      nowIso,
+      id
+    ]
+  );
+
+  await logAudit({ actor: req.user, action: 'CONTENT_UPDATED', entityType: 'CONTENT_MASTER', entityId: id, details: `Updated content ${b.contentId || existing.content_id}` });
+  broadcastEvent('data_changed', { entity: 'posts' });
+
+  const [updated, postRows] = await Promise.all([
+    queryOne('SELECT * FROM content_master WHERE id = ?', [id]),
+    queryAll('SELECT * FROM posts')
+  ]);
+  res.json(formatContentMaster(updated, buildPostsByContentIdMap(postRows)));
+});
+
+app.delete('/api/content-master/:id', requireAuth, requirePermission('manage_posts'), async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM content_master WHERE id = ?', [id]);
+  if (existing && !isContentAssignedToUser(existing, req.user)) {
+    return res.status(403).json({ error: 'You can only delete content assigned to you.' });
+  }
+  await execute('DELETE FROM content_master WHERE id = ?', [id]);
+  await logAudit({ actor: req.user, action: 'CONTENT_DELETED', entityType: 'CONTENT_MASTER', entityId: id, details: `Deleted content ${id}` });
   broadcastEvent('data_changed', { entity: 'posts' });
   res.json({ ok: true });
 });
@@ -1576,12 +1923,13 @@ app.post('/api/clients', requireAuth, requirePermission('manage_brandsync'), asy
 
   const id = b.id || `c-${Date.now()}`;
   await execute(
-    `INSERT INTO clients (id, name, type, status, execution_level, est_completion, budget, lead, due)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO clients (id, name, type, status, execution_level, est_completion, budget, lead, due, contact_name, contact_email, contact_phone, contact_notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, b.name, b.type, b.status || 'IN PREP',
       Number(b.executionLevel) || 10, b.estCompletion || 'EST. TBD',
-      b.budget || '$0', b.lead || 'Shash', b.due || ''
+      b.budget || '$0', b.lead || 'Shash', b.due || '',
+      b.contactName || '', b.contactEmail || '', b.contactPhone || '', b.contactNotes || ''
     ]
   );
 
@@ -1648,7 +1996,7 @@ app.patch('/api/clients/:id', requireAuth, requirePermission('manage_brandsync')
   const b = req.body || {};
   const nextLevel = b.executionLevel !== undefined ? Math.min(100, Math.max(0, Number(b.executionLevel))) : existing.execution_level;
   await execute(
-    `UPDATE clients SET name = ?, type = ?, status = ?, execution_level = ?, est_completion = ?, budget = ?, lead = ?, due = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE clients SET name = ?, type = ?, status = ?, execution_level = ?, est_completion = ?, budget = ?, lead = ?, due = ?, contact_name = ?, contact_email = ?, contact_phone = ?, contact_notes = ?, updated_at = ? WHERE id = ?`,
     [
       b.name ?? existing.name,
       b.type ?? existing.type,
@@ -1658,6 +2006,10 @@ app.patch('/api/clients/:id', requireAuth, requirePermission('manage_brandsync')
       b.budget ?? existing.budget,
       b.lead ?? existing.lead,
       b.due ?? existing.due,
+      b.contactName ?? existing.contact_name ?? '',
+      b.contactEmail ?? existing.contact_email ?? '',
+      b.contactPhone ?? existing.contact_phone ?? '',
+      b.contactNotes ?? existing.contact_notes ?? '',
       new Date().toISOString(),
       id
     ]
@@ -2272,6 +2624,983 @@ app.post('/api/notifications/read-all', requireAuth, async (req, res) => {
   );
   broadcastEvent('data_changed', { entity: 'notifications' });
   res.json({ ok: true });
+});
+
+// ===================================================
+// SHARED EXCEL FORMATTING (LIVE SYNC VIA POSTGRESQL)
+// ===================================================
+app.get('/api/sheet-formats/:sheetKey', requireAuth, async (req, res) => {
+  const { sheetKey } = req.params;
+  const row = await queryOne('SELECT formats_json FROM sheet_formats WHERE sheet_key = ?', [sheetKey]);
+  if (!row) return res.json({ rows: {}, cols: {}, cells: {} });
+  try {
+    const parsed = JSON.parse(row.formats_json || '{}');
+    return res.json({
+      rows: parsed.rows || {},
+      cols: parsed.cols || {},
+      cells: parsed.cells || {}
+    });
+  } catch {
+    return res.json({ rows: {}, cols: {}, cells: {} });
+  }
+});
+
+app.put('/api/sheet-formats/:sheetKey', requireAuth, async (req, res) => {
+  const { sheetKey } = req.params;
+  const b = req.body || {};
+  const payload = JSON.stringify({
+    rows: b.rows && typeof b.rows === 'object' ? b.rows : {},
+    cols: b.cols && typeof b.cols === 'object' ? b.cols : {},
+    cells: b.cells && typeof b.cells === 'object' ? b.cells : {}
+  });
+  const nowIso = new Date().toISOString();
+  const existing = await queryOne('SELECT sheet_key FROM sheet_formats WHERE sheet_key = ?', [sheetKey]);
+  if (existing) {
+    await execute('UPDATE sheet_formats SET formats_json = ?, updated_at = ? WHERE sheet_key = ?', [payload, nowIso, sheetKey]);
+  } else {
+    await execute('INSERT INTO sheet_formats (sheet_key, formats_json, updated_at) VALUES (?, ?, ?)', [sheetKey, payload, nowIso]);
+  }
+  broadcastEvent('sheet_format_changed', { sheetKey });
+  res.json({ ok: true, sheetKey });
+});
+
+// ===================================================
+// GOOGLE SHEETS API (FULL 2-WAY LIVE SYNC)
+// ===================================================
+app.get('/api/google-sheets/status', requireAuth, async (_req, res) => {
+  const rows = await queryAll('SELECT * FROM sheet_sync_links');
+  const links = {};
+  rows.forEach((r) => {
+    links[r.id] = {
+      id: r.id,
+      spreadsheetId: r.spreadsheet_id,
+      sheetTab: r.sheet_tab || 'Sheet1',
+      lastSyncedAt: r.last_synced_at || '',
+      lastDirection: r.last_direction || ''
+    };
+  });
+  res.json({
+    configured: isGoogleSheetsConfigured(),
+    serviceAccountEmail: getServiceAccountEmail(),
+    links
+  });
+});
+
+app.put('/api/google-sheets/link/:sheetKey', requireAuth, requireRole('ADMIN'), async (req, res) => {
+  const { sheetKey } = req.params;
+  if (!['attendance', 'post_tracker', 'content_master', 'campaigns'].includes(sheetKey)) {
+    return res.status(400).json({ error: 'Invalid sheet key' });
+  }
+  const spreadsheetId = extractSpreadsheetId(req.body?.spreadsheetUrlOrId || req.body?.spreadsheetId || '');
+  if (!spreadsheetId) {
+    return res.status(400).json({ error: 'Please provide a valid Google Sheet URL or ID' });
+  }
+  const sheetTab = String(req.body?.sheetTab || 'Sheet1').trim() || 'Sheet1';
+  const nowIso = new Date().toISOString();
+  const existing = await queryOne('SELECT id FROM sheet_sync_links WHERE id = ?', [sheetKey]);
+  if (existing) {
+    await execute(
+      'UPDATE sheet_sync_links SET spreadsheet_id = ?, sheet_tab = ?, updated_at = ? WHERE id = ?',
+      [spreadsheetId, sheetTab, nowIso, sheetKey]
+    );
+  } else {
+    await execute(
+      'INSERT INTO sheet_sync_links (id, spreadsheet_id, sheet_tab, updated_at) VALUES (?, ?, ?, ?)',
+      [sheetKey, spreadsheetId, sheetTab, nowIso]
+    );
+  }
+  await logAudit({ actor: req.user, action: 'GSHEET_LINKED', entityType: 'SHEET_SYNC', entityId: sheetKey, details: `Linked ${sheetKey} -> ${spreadsheetId} (${sheetTab})` });
+  res.json({ ok: true, id: sheetKey, spreadsheetId, sheetTab });
+});
+
+app.post('/api/google-sheets/sync/:sheetKey', requireAuth, requireRole('ADMIN'), async (req, res) => {
+  const { sheetKey } = req.params;
+  const direction = req.body?.direction === 'pull' ? 'pull' : 'push';
+  if (!isGoogleSheetsConfigured()) {
+    return res.status(400).json({
+      error: 'Google Sheets API not configured. Add GOOGLE_SHEETS_CLIENT_EMAIL and GOOGLE_SHEETS_PRIVATE_KEY to .env and Vercel.'
+    });
+  }
+  const link = await queryOne('SELECT * FROM sheet_sync_links WHERE id = ?', [sheetKey]);
+  if (!link || !link.spreadsheet_id) {
+    return res.status(400).json({ error: 'Link a Google Sheet URL or ID first.' });
+  }
+  const tab = link.sheet_tab || 'Sheet1';
+  const nowIso = new Date().toISOString();
+
+  try {
+    let rowCount = 0;
+
+    if (sheetKey === 'post_tracker') {
+      if (direction === 'push') {
+        const [posts, cmRows] = await Promise.all([
+          queryAll('SELECT * FROM posts ORDER BY created_at DESC'),
+          queryAll('SELECT * FROM content_master')
+        ]);
+        const cmMap = buildContentMasterMap(cmRows);
+        const header = [
+          'ID', 'Company', 'Content ID', 'Title / Caption', 'Date', 'Day',
+          'Month', 'Post Type', 'Posting Time', 'Assigned To', 'Final Link',
+          'Status', 'Posted Link', 'Client Remarks'
+        ];
+        const values = [
+          header,
+          ...posts.map((p) => {
+            const linked = cmMap.get(normalizeContentId(p.content_id));
+            const finalLink = (linked && (linked.edited_link || linked.raw_link)) || p.live_link || '';
+            return [
+              p.id, p.company || '', p.content_id || '', p.title || '', p.date || '', p.day_label || '',
+              p.badge || '', p.type || '', p.time || '', p.assigned_to || '',
+              finalLink, p.status || '', p.posted_link || '', p.client_remarks || ''
+            ];
+          })
+        ];
+        await putSheetValues(link.spreadsheet_id, tab, values);
+        rowCount = posts.length;
+      } else {
+        const rows = await getSheetValues(link.spreadsheet_id, `${tab}!A1:N2000`);
+        const dataRows = rows.slice(1).filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
+        for (const r of dataRows) {
+          const [idRaw, company, contentId, title, date, dayLabel, badge, postType, postingTime, assignedTo, liveLink, status, postedLink, clientRemarks] = r;
+          const id = String(idRaw || '').trim() || `p-gs-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+          const exists = await queryOne('SELECT id FROM posts WHERE id = ?', [id]);
+          if (exists) {
+            await execute(
+              `UPDATE posts SET company=?, content_id=?, title=?, date=?, day_label=?, badge=?, type=?, time=?, assigned_to=?, live_link=?, status=?, posted_link=?, client_remarks=? WHERE id=?`,
+              [company || '', contentId || '', title || '', date || '', dayLabel || '', badge || '', postType || 'STATIC', postingTime || '', assignedTo || '', liveLink || '', status || 'SCHEDULED', postedLink || '', clientRemarks || '', id]
+            );
+          } else {
+            await execute(
+              `INSERT INTO posts (id, company, content_id, title, date, day_label, badge, type, time, assigned_to, live_link, status, posted_link, client_remarks)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [id, company || '', contentId || '', title || '', date || '', dayLabel || '', badge || '', postType || 'STATIC', postingTime || '', assignedTo || '', liveLink || '', status || 'SCHEDULED', postedLink || '', clientRemarks || '']
+            );
+          }
+          rowCount += 1;
+        }
+        broadcastEvent('data_changed', { entity: 'posts' });
+      }
+    } else if (sheetKey === 'content_master') {
+      const toBool = (v) => ['true', 'yes', '1', 'y', '✓', 'checked'].includes(String(v || '').trim().toLowerCase()) ? 1 : 0;
+      if (direction === 'push') {
+        const [cmRows, postRows] = await Promise.all([
+          queryAll('SELECT * FROM content_master ORDER BY created_at DESC'),
+          queryAll('SELECT * FROM posts')
+        ]);
+        const postsByCid = buildPostsByContentIdMap(postRows);
+        const header = [
+          'ID', 'Brand/Client', 'Content ID', 'Content Type', 'Content For', 'Creator Name',
+          'Creation Date', 'Day', 'Topic', 'Raw Link', '1st Edit Date', 'Editor Name',
+          'Editor Remarks', 'Edited Link', 'Review Date', 'Review Status', 'Review Remarks',
+          'Review By', 'Instagram', 'FB', 'LinkedIn', 'Posting Status (Linked)', 'Posted Date (Linked)',
+          '1st Edit', 'Final Approval'
+        ];
+        const values = [
+          header,
+          ...cmRows.map((cm) => {
+            const pInfo = derivePostingInfoFromPosts(postsByCid.get(normalizeContentId(cm.content_id)) || []);
+            return [
+              cm.id, cm.brand || '', cm.content_id || '', cm.content_type || '', cm.content_for || '',
+              cm.creator_name || '', cm.creation_date || '', cm.day || '', cm.topic || '', cm.raw_link || '',
+              cm.first_edit_date || '', cm.editor_name || '', cm.editor_remarks || '', cm.edited_link || '',
+              cm.review_date || '', cm.review_status || '', cm.review_remarks || '', cm.review_by || '',
+              cm.instagram ? 'Yes' : 'No', cm.fb ? 'Yes' : 'No', cm.linkedin ? 'Yes' : 'No',
+              pInfo.postingStatus, pInfo.postedDate, cm.first_edit_status || '', cm.final_approval || ''
+            ];
+          })
+        ];
+        await putSheetValues(link.spreadsheet_id, tab, values);
+        rowCount = cmRows.length;
+      } else {
+        const rows = await getSheetValues(link.spreadsheet_id, `${tab}!A1:Y2000`);
+        const dataRows = rows.slice(1).filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
+        for (const r of dataRows) {
+          const [
+            idRaw, brand, contentId, contentType, contentFor, creatorName,
+            creationDate, day, topic, rawLink, firstEditDate, editorName,
+            editorRemarks, editedLink, reviewDate, reviewStatus, reviewRemarks,
+            reviewBy, instagram, fb, linkedin, _postingStatus, _postedDate,
+            firstEditStatus, finalApproval
+          ] = r;
+          const id = String(idRaw || '').trim() || `cm-gs-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+          const exists = await queryOne('SELECT id FROM content_master WHERE id = ?', [id]);
+          if (exists) {
+            await execute(
+              `UPDATE content_master SET
+                brand=?, content_id=?, content_type=?, content_for=?, creator_name=?,
+                creation_date=?, day=?, topic=?, raw_link=?, first_edit_date=?, editor_name=?,
+                editor_remarks=?, edited_link=?, review_date=?, review_status=?, review_remarks=?,
+                review_by=?, instagram=?, fb=?, linkedin=?, first_edit_status=?, final_approval=?
+               WHERE id=?`,
+              [
+                brand || '', contentId || '', contentType || '', contentFor || '', creatorName || '',
+                creationDate || '', day || '', topic || '', rawLink || '', firstEditDate || '', editorName || '',
+                editorRemarks || '', editedLink || '', reviewDate || '', reviewStatus || 'Review Pending', reviewRemarks || '',
+                reviewBy || '', toBool(instagram), toBool(fb), toBool(linkedin), firstEditStatus || '', finalApproval || '', id
+              ]
+            );
+          } else {
+            await execute(
+              `INSERT INTO content_master (
+                id, brand, content_id, content_type, content_for, creator_name,
+                creation_date, day, topic, raw_link, first_edit_date, editor_name,
+                editor_remarks, edited_link, review_date, review_status, review_remarks,
+                review_by, instagram, fb, linkedin, first_edit_status, final_approval
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                id, brand || '', contentId || '', contentType || '', contentFor || '', creatorName || '',
+                creationDate || '', day || '', topic || '', rawLink || '', firstEditDate || '', editorName || '',
+                editorRemarks || '', editedLink || '', reviewDate || '', reviewStatus || 'Review Pending', reviewRemarks || '',
+                reviewBy || '', toBool(instagram), toBool(fb), toBool(linkedin), firstEditStatus || '', finalApproval || ''
+              ]
+            );
+          }
+          rowCount += 1;
+        }
+        broadcastEvent('data_changed', { entity: 'posts' });
+      }
+    } else if (sheetKey === 'campaigns') {
+      if (direction === 'push') {
+        const camps = await queryAll('SELECT * FROM ad_campaigns ORDER BY created_at DESC');
+        const header = [
+          'ID', 'Client', 'Platform', 'Campaign Name', 'Objective',
+          'Start Date', 'End Date', 'Spend', 'Daily Budget', 'Impressions',
+          'Reach', 'Clicks', 'Conversions', 'CTR', 'Cost / Conv', 'Status'
+        ];
+        const values = [
+          header,
+          ...camps.map((c) => [
+            c.id, c.client_name || '', c.platform || '', c.campaign_name || '', c.objective || '',
+            c.start_date || '', c.end_date || '', Number(c.spend || 0), Number(c.daily_budget || 0),
+            Number(c.impressions || 0), Number(c.reach || 0), Number(c.clicks || 0),
+            Number(c.conversions || 0), c.ctr || '', Number(c.cost_per_conv || 0), c.status || 'ACTIVE'
+          ])
+        ];
+        await putSheetValues(link.spreadsheet_id, tab, values);
+        rowCount = camps.length;
+      } else {
+        const rows = await getSheetValues(link.spreadsheet_id, `${tab}!A1:P2000`);
+        const dataRows = rows.slice(1).filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
+        const num = (v) => Number(String(v || '0').replace(/[^0-9.-]/g, '')) || 0;
+        for (const r of dataRows) {
+          const [idRaw, clientName, platform, campaignName, objective, startDate, endDate, spend, dailyBudget, impressions, reach, clicks, conversions, ctr, costPerConv, status] = r;
+          const id = String(idRaw || '').trim() || `ad-gs-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+          const exists = await queryOne('SELECT id FROM ad_campaigns WHERE id = ?', [id]);
+          if (exists) {
+            await execute(
+              `UPDATE ad_campaigns SET client_name=?, platform=?, campaign_name=?, objective=?, start_date=?, end_date=?, spend=?, daily_budget=?, impressions=?, reach=?, clicks=?, conversions=?, ctr=?, cost_per_conv=?, status=? WHERE id=?`,
+              [clientName || '', platform || 'Meta', campaignName || '', objective || '', startDate || '', endDate || '', num(spend), num(dailyBudget), num(impressions), num(reach), num(clicks), num(conversions), num(ctr), num(costPerConv), status || 'ACTIVE', id]
+            );
+          } else {
+            await execute(
+              `INSERT INTO ad_campaigns (id, client_name, platform, campaign_name, objective, start_date, end_date, spend, daily_budget, impressions, reach, clicks, conversions, ctr, cost_per_conv, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [id, clientName || '', platform || 'Meta', campaignName || '', objective || '', startDate || '', endDate || '', num(spend), num(dailyBudget), num(impressions), num(reach), num(clicks), num(conversions), num(ctr), num(costPerConv), status || 'ACTIVE']
+            );
+          }
+          rowCount += 1;
+        }
+        broadcastEvent('data_changed', { entity: 'ad_campaigns' });
+      }
+    } else if (sheetKey === 'attendance') {
+      const year = Number(req.body?.year) || new Date().getFullYear();
+      const month = req.body?.month !== undefined ? Number(req.body.month) : new Date().getMonth(); // 0..11
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+
+      if (direction === 'push') {
+        const [roster, logs] = await Promise.all([
+          queryAll('SELECT * FROM attendance ORDER BY name ASC'),
+          queryAll('SELECT * FROM attendance_logs WHERE date LIKE ?', [`${monthPrefix}%`])
+        ]);
+        const logMap = new Map();
+        logs.forEach((l) => logMap.set(`${String(l.member_name || '').toLowerCase()}__${l.date}`, l.status));
+        const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => `${monthPrefix}-${String(i + 1).padStart(2, '0')}`);
+        const header = ['Employee', 'Department', ...dayHeaders, 'Present', 'Leave', 'Absent'];
+        const values = [
+          header,
+          ...roster.map((emp) => {
+            let p = 0; let l = 0; let a = 0;
+            const cells = dayHeaders.map((iso) => {
+              const d = new Date(`${iso}T12:00:00`);
+              if (d.getDay() === 0) return 'OFF';
+              const st = logMap.get(`${String(emp.name || '').toLowerCase()}__${iso}`) || 'ABSENT';
+              if (st === 'PRESENT') { p += 1; return 'P'; }
+              if (st === 'ON LEAVE') { l += 1; return 'L'; }
+              a += 1; return 'A';
+            });
+            return [emp.name, emp.department || '', ...cells, p, l, a];
+          })
+        ];
+        await putSheetValues(link.spreadsheet_id, tab, values);
+        rowCount = roster.length;
+      } else {
+        const rows = await getSheetValues(link.spreadsheet_id, `${tab}!A1:AZ500`);
+        if (rows.length > 1) {
+          const header = rows[0];
+          const dateCols = header
+            .map((h, idx) => ({ iso: String(h || '').trim(), idx }))
+            .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.iso));
+          for (const r of rows.slice(1)) {
+            const name = String(r[0] || '').trim();
+            const dept = String(r[1] || '').trim();
+            if (!name) continue;
+            const attRow = await queryOne('SELECT id FROM attendance WHERE lower(name) = lower(?)', [name]);
+            for (const { iso, idx } of dateCols) {
+              const raw = String(r[idx] || '').trim().toUpperCase();
+              if (!raw || raw === 'OFF' || raw === '-') continue;
+              const status = raw === 'P' || raw === 'PRESENT' ? 'PRESENT' : raw === 'L' || raw === 'ON LEAVE' || raw === 'LEAVE' ? 'ON LEAVE' : 'ABSENT';
+              const existingLog = await queryOne('SELECT id FROM attendance_logs WHERE lower(member_name) = lower(?) AND date = ?', [name, iso]);
+              if (existingLog) {
+                await execute('UPDATE attendance_logs SET status = ? WHERE id = ?', [status, existingLog.id]);
+              } else {
+                await execute(
+                  'INSERT INTO attendance_logs (id, attendance_id, member_name, department, date, status, check_in, check_out, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                  [`alog-${Date.now()}-${Math.floor(Math.random() * 10000)}`, attRow?.id || '', name, dept, iso, status, '-', '-', req.user.name]
+                );
+              }
+            }
+            rowCount += 1;
+          }
+          broadcastEvent('data_changed', { entity: 'attendance' });
+        }
+      }
+    }
+
+    await execute(
+      'UPDATE sheet_sync_links SET last_synced_at = ?, last_direction = ?, updated_at = ? WHERE id = ?',
+      [nowIso, direction, nowIso, sheetKey]
+    );
+    await logAudit({
+      actor: req.user,
+      action: direction === 'push' ? 'GSHEET_PUSH' : 'GSHEET_PULL',
+      entityType: 'SHEET_SYNC',
+      entityId: sheetKey,
+      details: `${direction.toUpperCase()} ${rowCount} rows (${tab})`
+    });
+
+    res.json({ ok: true, direction, rowCount, lastSyncedAt: nowIso });
+  } catch (err) {
+    console.error(`Google Sheet sync error (${sheetKey}, ${direction}):`, err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ===================================================
+// PERSONAL & SHARED NOTEPAD (PRIVATE BY DEFAULT, SHAREABLE PER NOTE)
+// ===================================================
+function parseSharedWith(raw) {
+  try {
+    const arr = JSON.parse(raw || '[]');
+    if (!Array.isArray(arr)) return [];
+    return Array.from(new Set(arr.map((x) => String(x || '').trim()).filter(Boolean)));
+  } catch {
+    return [];
+  }
+}
+
+function formatNote(n, currentUserId = '', usersById = new Map()) {
+  const sharedWithIds = parseSharedWith(n.shared_with_json);
+  const sharedWithUsers = sharedWithIds.map((uid) => {
+    const u = usersById.get(uid);
+    return {
+      id: uid,
+      name: u?.name || uid,
+      avatar: u?.avatar || String(u?.name || 'U').charAt(0).toUpperCase(),
+      avatarBg: u?.avatar_bg || 'bg-indigo-600'
+    };
+  });
+  const owner = usersById.get(n.user_id);
+  return {
+    id: n.id,
+    userId: n.user_id,
+    ownerName: owner?.name || 'Unknown',
+    isOwner: n.user_id === currentUserId,
+    title: n.title || 'Untitled Note',
+    content: n.content || '',
+    color: n.color || 'slate',
+    isPinned: Boolean(Number(n.is_pinned)),
+    sharedWithIds,
+    sharedWithUsers,
+    isShared: sharedWithIds.length > 0,
+    updatedAt: n.updated_at || '',
+    createdAt: n.created_at || ''
+  };
+}
+
+app.get('/api/notes/team', requireAuth, async (req, res) => {
+  const users = await queryAll(
+    'SELECT id, name, email, role, department, avatar, avatar_bg FROM users WHERE active_status = 1 ORDER BY name ASC'
+  );
+  res.json(
+    users
+      .filter((u) => u.id !== req.user.id)
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        department: u.department,
+        avatar: u.avatar || u.name.charAt(0).toUpperCase(),
+        avatarBg: u.avatar_bg || 'bg-indigo-600'
+      }))
+  );
+});
+
+app.get('/api/notes', requireAuth, async (req, res) => {
+  const [rows, users] = await Promise.all([
+    queryAll('SELECT * FROM user_notes ORDER BY is_pinned DESC, updated_at DESC'),
+    queryAll('SELECT id, name, avatar, avatar_bg FROM users')
+  ]);
+  const usersById = new Map(users.map((u) => [u.id, u]));
+  const visible = rows.filter((n) => {
+    if (n.user_id === req.user.id) return true;
+    const sharedIds = parseSharedWith(n.shared_with_json);
+    return sharedIds.includes(req.user.id);
+  });
+  res.json(visible.map((n) => formatNote(n, req.user.id, usersById)));
+});
+
+app.post('/api/notes', requireAuth, async (req, res) => {
+  const b = req.body || {};
+  const id = `note-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const nowIso = new Date().toISOString();
+  const sharedIds = Array.isArray(b.sharedWithIds)
+    ? Array.from(new Set(b.sharedWithIds.map((x) => String(x || '').trim()).filter((x) => x && x !== req.user.id)))
+    : [];
+  await execute(
+    `INSERT INTO user_notes (id, user_id, title, content, color, is_pinned, shared_with_json, updated_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      req.user.id,
+      String(b.title || 'Untitled Note').trim() || 'Untitled Note',
+      String(b.content || ''),
+      String(b.color || 'slate'),
+      b.isPinned ? 1 : 0,
+      JSON.stringify(sharedIds),
+      nowIso,
+      nowIso
+    ]
+  );
+  const [created, users] = await Promise.all([
+    queryOne('SELECT * FROM user_notes WHERE id = ?', [id]),
+    queryAll('SELECT id, name, avatar, avatar_bg FROM users')
+  ]);
+  const usersById = new Map(users.map((u) => [u.id, u]));
+  res.status(201).json(formatNote(created, req.user.id, usersById));
+});
+
+app.patch('/api/notes/:id', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT * FROM user_notes WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Note not found' });
+
+  const isOwner = existing.user_id === req.user.id;
+  const existingShared = parseSharedWith(existing.shared_with_json);
+  const canAccess = isOwner || existingShared.includes(req.user.id);
+  if (!canAccess) return res.status(403).json({ error: 'You do not have access to this note' });
+
+  const b = req.body || {};
+  const nowIso = new Date().toISOString();
+  const nextSharedIds = isOwner && Array.isArray(b.sharedWithIds)
+    ? Array.from(new Set(b.sharedWithIds.map((x) => String(x || '').trim()).filter((x) => x && x !== existing.user_id)))
+    : existingShared;
+
+  await execute(
+    `UPDATE user_notes SET title = ?, content = ?, color = ?, is_pinned = ?, shared_with_json = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      b.title !== undefined ? String(b.title) : existing.title,
+      b.content !== undefined ? String(b.content) : existing.content,
+      b.color !== undefined ? String(b.color) : existing.color,
+      b.isPinned !== undefined ? (b.isPinned ? 1 : 0) : existing.is_pinned,
+      JSON.stringify(nextSharedIds),
+      nowIso,
+      id
+    ]
+  );
+  const [updated, users] = await Promise.all([
+    queryOne('SELECT * FROM user_notes WHERE id = ?', [id]),
+    queryAll('SELECT id, name, avatar, avatar_bg FROM users')
+  ]);
+  const usersById = new Map(users.map((u) => [u.id, u]));
+  res.json(formatNote(updated, req.user.id, usersById));
+});
+
+app.delete('/api/notes/:id', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const existing = await queryOne('SELECT id, user_id FROM user_notes WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Note not found' });
+  if (existing.user_id !== req.user.id) {
+    return res.status(403).json({ error: 'Only the note owner can delete this note' });
+  }
+  await execute('DELETE FROM user_notes WHERE id = ? AND user_id = ?', [id, req.user.id]);
+  res.json({ ok: true });
+});
+
+// ===================================================
+// TEAM CHAT (OUTLOOK / TEAMS-STYLE DMs & GROUP CHATS)
+// ===================================================
+function parseJsonIdArray(raw) {
+  try {
+    const arr = JSON.parse(raw || '[]');
+    if (!Array.isArray(arr)) return [];
+    return Array.from(new Set(arr.map((x) => String(x || '').trim()).filter(Boolean)));
+  } catch {
+    return [];
+  }
+}
+
+function formatChatConversation(conv, currentUserId, usersById, unreadCount = 0) {
+  const memberIds = parseJsonIdArray(conv.member_ids_json);
+  const members = memberIds.map((uid) => {
+    const u = usersById.get(uid);
+    return {
+      id: uid,
+      name: u?.name || 'Unknown',
+      email: u?.email || '',
+      role: u?.role || 'MEMBER',
+      department: u?.department || '',
+      avatar: u?.avatar || String(u?.name || 'U').charAt(0).toUpperCase(),
+      avatarBg: u?.avatar_bg || 'bg-indigo-600'
+    };
+  });
+  const isGroup = Boolean(Number(conv.is_group));
+  const otherMembers = members.filter((m) => m.id !== currentUserId);
+  const displayName = isGroup
+    ? (conv.name || otherMembers.map((m) => m.name).join(', ') || 'Group Chat')
+    : (otherMembers[0]?.name || members[0]?.name || 'Direct Message');
+  return {
+    id: conv.id,
+    name: conv.name || '',
+    displayName,
+    isGroup,
+    memberIds,
+    members,
+    otherMember: isGroup ? null : (otherMembers[0] || members[0] || null),
+    createdBy: conv.created_by || '',
+    lastMessageText: conv.last_message_text || '',
+    lastMessageAt: conv.last_message_at || conv.updated_at || conv.created_at || '',
+    unreadCount
+  };
+}
+
+function formatChatMessage(msg, usersById) {
+  const sender = usersById.get(msg.sender_id);
+  return {
+    id: msg.id,
+    conversationId: msg.conversation_id,
+    senderId: msg.sender_id,
+    senderName: msg.sender_name || sender?.name || 'Unknown',
+    senderAvatar: sender?.avatar || String(msg.sender_name || 'U').charAt(0).toUpperCase(),
+    senderAvatarBg: sender?.avatar_bg || 'bg-indigo-600',
+    body: msg.body || '',
+    readBy: parseJsonIdArray(msg.read_by_json),
+    createdAt: msg.created_at || ''
+  };
+}
+
+app.get('/api/chat/users', requireAuth, async (req, res) => {
+  const users = await queryAll(
+    'SELECT id, name, email, role, department, avatar, avatar_bg FROM users WHERE active_status = 1 ORDER BY name ASC'
+  );
+  res.json(
+    users
+      .filter((u) => u.id !== req.user.id)
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        department: u.department,
+        avatar: u.avatar || String(u.name || 'U').charAt(0).toUpperCase(),
+        avatarBg: u.avatar_bg || 'bg-indigo-600'
+      }))
+  );
+});
+
+app.get('/api/chat/conversations', requireAuth, async (req, res) => {
+  const [convs, users, allMsgs] = await Promise.all([
+    queryAll('SELECT * FROM chat_conversations ORDER BY updated_at DESC'),
+    queryAll('SELECT id, name, email, role, department, avatar, avatar_bg FROM users'),
+    queryAll('SELECT conversation_id, sender_id, read_by_json FROM chat_messages')
+  ]);
+  const usersById = new Map(users.map((u) => [u.id, u]));
+  const myConvs = convs.filter((c) => parseJsonIdArray(c.member_ids_json).includes(req.user.id));
+  const myConvIds = new Set(myConvs.map((c) => c.id));
+
+  const unreadByConv = new Map();
+  for (const m of allMsgs) {
+    if (!myConvIds.has(m.conversation_id)) continue;
+    if (m.sender_id === req.user.id) continue;
+    const readers = parseJsonIdArray(m.read_by_json);
+    if (!readers.includes(req.user.id)) {
+      unreadByConv.set(m.conversation_id, (unreadByConv.get(m.conversation_id) || 0) + 1);
+    }
+  }
+
+  const formatted = myConvs.map((c) =>
+    formatChatConversation(c, req.user.id, usersById, unreadByConv.get(c.id) || 0)
+  );
+  formatted.sort((a, b) => String(b.lastMessageAt || '').localeCompare(String(a.lastMessageAt || '')));
+  res.json(formatted);
+});
+
+app.post('/api/chat/conversations', requireAuth, async (req, res) => {
+  const b = req.body || {};
+  const requestedIds = Array.isArray(b.memberIds) ? b.memberIds : [];
+  const memberIds = Array.from(
+    new Set([req.user.id, ...requestedIds.map((x) => String(x || '').trim()).filter(Boolean)])
+  );
+  if (memberIds.length < 2) {
+    return res.status(400).json({ error: 'Select at least one team member to start a chat.' });
+  }
+  const isGroup = Boolean(b.isGroup) || memberIds.length > 2;
+  const groupName = isGroup ? String(b.name || '').trim() : '';
+
+  // Reuse existing 1:1 DM if it already exists between these 2 exact users
+  const users = await queryAll('SELECT id, name, email, role, department, avatar, avatar_bg FROM users');
+  const usersById = new Map(users.map((u) => [u.id, u]));
+
+  if (!isGroup && memberIds.length === 2) {
+    const existingConvs = await queryAll('SELECT * FROM chat_conversations WHERE is_group = 0');
+    const match = existingConvs.find((c) => {
+      const m = parseJsonIdArray(c.member_ids_json);
+      return m.length === 2 && m.includes(memberIds[0]) && m.includes(memberIds[1]);
+    });
+    if (match) {
+      return res.json(formatChatConversation(match, req.user.id, usersById, 0));
+    }
+  }
+
+  const id = `conv-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const nowIso = new Date().toISOString();
+  await execute(
+    `INSERT INTO chat_conversations (id, name, is_group, member_ids_json, created_by, last_message_text, last_message_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)`,
+    [id, groupName, isGroup ? 1 : 0, JSON.stringify(memberIds), req.user.id, nowIso, nowIso, nowIso]
+  );
+
+  const created = await queryOne('SELECT * FROM chat_conversations WHERE id = ?', [id]);
+  broadcastEvent('data_changed', { entity: 'chat', conversationId: id });
+  res.status(201).json(formatChatConversation(created, req.user.id, usersById, 0));
+});
+
+app.get('/api/chat/conversations/:id/messages', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const conv = await queryOne('SELECT * FROM chat_conversations WHERE id = ?', [id]);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+  const members = parseJsonIdArray(conv.member_ids_json);
+  if (!members.includes(req.user.id)) {
+    return res.status(403).json({ error: 'You are not a member of this conversation.' });
+  }
+
+  const [msgs, users] = await Promise.all([
+    queryAll('SELECT * FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 500', [id]),
+    queryAll('SELECT id, name, email, role, department, avatar, avatar_bg FROM users')
+  ]);
+  const usersById = new Map(users.map((u) => [u.id, u]));
+
+  // Mark unread messages in this conversation as read by current user
+  for (const m of msgs) {
+    if (m.sender_id === req.user.id) continue;
+    const readers = parseJsonIdArray(m.read_by_json);
+    if (!readers.includes(req.user.id)) {
+      readers.push(req.user.id);
+      m.read_by_json = JSON.stringify(readers);
+      await execute('UPDATE chat_messages SET read_by_json = ? WHERE id = ?', [m.read_by_json, m.id]);
+    }
+  }
+
+  res.json(msgs.map((m) => formatChatMessage(m, usersById)));
+});
+
+app.post('/api/chat/conversations/:id/messages', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const conv = await queryOne('SELECT * FROM chat_conversations WHERE id = ?', [id]);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+  const members = parseJsonIdArray(conv.member_ids_json);
+  if (!members.includes(req.user.id)) {
+    return res.status(403).json({ error: 'You are not a member of this conversation.' });
+  }
+
+  const body = String(req.body?.body || '').trim();
+  if (!body) return res.status(400).json({ error: 'Message cannot be empty.' });
+
+  const msgId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const nowIso = new Date().toISOString();
+  await execute(
+    `INSERT INTO chat_messages (id, conversation_id, sender_id, sender_name, body, read_by_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [msgId, id, req.user.id, req.user.name, body, JSON.stringify([req.user.id]), nowIso]
+  );
+
+  const preview = body.length > 90 ? `${body.slice(0, 90)}...` : body;
+  await execute(
+    `UPDATE chat_conversations SET last_message_text = ?, last_message_at = ?, updated_at = ? WHERE id = ?`,
+    [preview, nowIso, nowIso, id]
+  );
+
+  const [created, users] = await Promise.all([
+    queryOne('SELECT * FROM chat_messages WHERE id = ?', [msgId]),
+    queryAll('SELECT id, name, email, role, department, avatar, avatar_bg FROM users')
+  ]);
+  const usersById = new Map(users.map((u) => [u.id, u]));
+
+  broadcastEvent('data_changed', { entity: 'chat', conversationId: id });
+  res.status(201).json(formatChatMessage(created, usersById));
+});
+
+app.delete('/api/chat/conversations/:id', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const conv = await queryOne('SELECT * FROM chat_conversations WHERE id = ?', [id]);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+  const members = parseJsonIdArray(conv.member_ids_json);
+  if (!members.includes(req.user.id)) {
+    return res.status(403).json({ error: 'Not authorized to delete this conversation.' });
+  }
+  await execute('DELETE FROM chat_messages WHERE conversation_id = ?', [id]);
+  await execute('DELETE FROM chat_conversations WHERE id = ?', [id]);
+  broadcastEvent('data_changed', { entity: 'chat', conversationId: id });
+  res.json({ ok: true });
+});
+
+// ===================================================
+// DEV TRACKER: AI ROADMAP GENERATOR (GEMINI / OPENAI / GROQ)
+// ===================================================
+app.post('/api/dev-projects/generate-roadmap', requireAuth, async (req, res) => {
+  const b = req.body || {};
+  const brief = String(b.brief || '').trim();
+  const projectName = String(b.projectName || 'Project').trim();
+  const brand = String(b.brand || '').trim();
+  const startDateRaw = String(b.startDate || '').trim();
+
+  if (!brief) {
+    return res.status(400).json({ error: 'Please enter a brief description of the project.' });
+  }
+
+  // Build ordered fallback chain: per-project key first, then Gemini -> Groq -> OpenAI from .env
+  const candidates = [];
+  const detectProvider = (k, hint = 'auto') => {
+    const p = String(hint || 'auto').toLowerCase();
+    if (p !== 'auto') return p;
+    if (k.startsWith('AIza')) return 'gemini';
+    if (k.startsWith('gsk_')) return 'groq';
+    return 'openai';
+  };
+  const customKey = String(b.apiKey || '').trim();
+  if (customKey) {
+    candidates.push({ provider: detectProvider(customKey, b.provider), key: customKey });
+  }
+  if ((process.env.GEMINI_API_KEY || '').trim()) {
+    candidates.push({ provider: 'gemini', key: process.env.GEMINI_API_KEY.trim() });
+  }
+  if ((process.env.GROQ_API_KEY || '').trim()) {
+    candidates.push({ provider: 'groq', key: process.env.GROQ_API_KEY.trim() });
+  }
+  if ((process.env.OPENAI_API_KEY || '').trim()) {
+    candidates.push({ provider: 'openai', key: process.env.OPENAI_API_KEY.trim() });
+  }
+
+  if (candidates.length === 0) {
+    return res.status(400).json({
+      error: 'No LLM API key provided. Paste a key in the modal or add GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY to .env.'
+    });
+  }
+
+  const prompt = `You are a senior software project manager. Create a realistic engineering roadmap for the following project.
+Project Name: ${projectName}
+Brand/Client: ${brand || 'N/A'}
+Brief: ${brief}
+
+Return ONLY valid JSON (no markdown fences, no extra prose) in this exact schema:
+{
+  "summary": "1-2 sentence overview",
+  "techStack": "comma-separated recommended tech stack",
+  "milestones": [
+    { "label": "Short milestone title", "days": 4 }
+  ]
+}
+Include 6 to 8 phased milestones ordered logically (discovery/architecture -> backend -> frontend -> integrations -> QA -> launch), with realistic integer "days" (2 to 10).`;
+
+  const callGemini = async (key) => {
+    const preferred = [
+      'models/gemini-flash-latest',
+      'models/gemini-2.5-flash',
+      'models/gemini-2.5-flash-lite',
+      'models/gemini-3.5-flash',
+      'models/gemini-flash-lite-latest',
+      'models/gemini-2.5-pro'
+    ];
+    let liveModels = [];
+    try {
+      const lr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      if (lr.ok) {
+        const ld = await lr.json();
+        liveModels = (ld.models || [])
+          .filter((m) =>
+            (m.supportedGenerationMethods || []).includes('generateContent') &&
+            !/tts|image|nano-banana|embedding|imagen|veo/i.test(m.name || '')
+          )
+          .map((m) => m.name);
+      }
+    } catch {
+      // fall back to preferred list
+    }
+    const queue = Array.from(new Set([...preferred.filter((m) => liveModels.length === 0 || liveModels.includes(m)), ...liveModels])).slice(0, 8);
+    const errs = [];
+    for (const modelName of queue) {
+      try {
+        const pathName = modelName.startsWith('models/') ? modelName : `models/${modelName}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/${pathName}:generateContent?key=${encodeURIComponent(key)}`;
+        const r = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }
+          })
+        });
+        if (!r.ok) {
+          const err = await r.text().catch(() => '');
+          throw new Error(`${pathName} (${r.status}): ${err.slice(0, 120)}`);
+        }
+        const data = await r.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (text) return { text, model: pathName.replace(/^models\//, '') };
+        throw new Error(`${pathName} returned empty text`);
+      } catch (e) {
+        errs.push(e.message);
+      }
+    }
+    throw new Error(`Gemini tried ${queue.length} models and all failed: ${errs.slice(0, 3).join('; ')}`);
+  };
+
+  const callGroq = async (key) => {
+    const preferred = [
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'qwen/qwen3.8-27b'
+    ];
+    let liveModels = [];
+    try {
+      const lr = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${key}` }
+      });
+      if (lr.ok) {
+        const ld = await lr.json();
+        liveModels = (ld.data || [])
+          .map((m) => m.id)
+          .filter((id) => !/whisper|guard|orpheus|tts|embed|safeguard/i.test(id || ''));
+      }
+    } catch {
+      // fall back to preferred list
+    }
+    const queue = Array.from(new Set([...preferred.filter((m) => liveModels.length === 0 || liveModels.includes(m)), ...liveModels])).slice(0, 8);
+    const errs = [];
+    for (const modelId of queue) {
+      try {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.4
+          })
+        });
+        if (!r.ok) {
+          const err = await r.text().catch(() => '');
+          throw new Error(`${modelId} (${r.status}): ${err.slice(0, 120)}`);
+        }
+        const data = await r.json();
+        const text = data?.choices?.[0]?.message?.content || '';
+        if (text) return { text, model: modelId };
+        throw new Error(`${modelId} returned empty text`);
+      } catch (e) {
+        errs.push(e.message);
+      }
+    }
+    throw new Error(`Groq tried ${queue.length} models and all failed: ${errs.slice(0, 3).join('; ')}`);
+  };
+
+  const callProvider = async (provider, key) => {
+    if (provider === 'gemini') return callGemini(key);
+    if (provider === 'groq') return callGroq(key);
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: 'json_object' },
+        temperature: 0.4
+      })
+    });
+    if (!r.ok) {
+      const err = await r.text().catch(() => '');
+      throw new Error(`OpenAI API failed (${r.status}): ${err.slice(0, 180)}`);
+    }
+    const data = await r.json();
+    return { text: data?.choices?.[0]?.message?.content || '', model: 'gpt-4o-mini' };
+  };
+
+  let usedProvider = '';
+  let parsed = null;
+  const errors = [];
+
+  for (const cand of candidates) {
+    try {
+      const { text: rawText, model: usedModel } = await callProvider(cand.provider, cand.key);
+      const cleaned = String(rawText).replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const obj = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+      if (Array.isArray(obj.milestones) && obj.milestones.length > 0) {
+        parsed = obj;
+        usedProvider = `${cand.provider} (${usedModel})`;
+        break;
+      }
+      throw new Error(`${cand.provider} returned empty milestones`);
+    } catch (err) {
+      console.warn(`Roadmap provider ${cand.provider} failed, trying fallback:`, err.message);
+      errors.push(`${cand.provider}: ${err.message}`);
+    }
+  }
+
+  if (!parsed) {
+    return res.status(502).json({ error: `All LLM providers failed (${errors.join(' | ')})` });
+  }
+
+  const list = parsed.milestones;
+  const startObj = startDateRaw && /^\d{4}-\d{2}-\d{2}/.test(startDateRaw)
+    ? new Date(`${startDateRaw.slice(0, 10)}T12:00:00Z`)
+    : new Date();
+  let cursor = new Date(Date.UTC(startObj.getUTCFullYear(), startObj.getUTCMonth(), startObj.getUTCDate()));
+  const fmtIso = (d) => d.toISOString().slice(0, 10);
+
+  const milestones = list.map((m, idx) => {
+    const dur = Math.max(1, Math.min(30, Number(m.days) || 4));
+    const mStart = new Date(cursor);
+    const mEnd = new Date(cursor.getTime() + (dur - 1) * 86400000);
+    cursor = new Date(mEnd.getTime() + 86400000);
+    return {
+      id: `m-ai-${Date.now()}-${idx}`,
+      label: String(m.label || `Milestone ${idx + 1}`).trim(),
+      days: dur,
+      startDate: fmtIso(mStart),
+      endDate: fmtIso(mEnd),
+      done: false,
+      status: idx === 0 ? 'in_progress' : 'todo'
+    };
+  });
+
+  res.json({
+    provider: usedProvider,
+    summary: String(parsed.summary || '').trim(),
+    techStack: String(parsed.techStack || '').trim(),
+    milestones
+  });
 });
 
 // ===================================================

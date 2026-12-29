@@ -69,6 +69,17 @@ export const api = {
   addPostSheetColumn: (label) => request('/api/post-sheet/columns', { method: 'POST', body: JSON.stringify({ label }) }),
   deletePostSheetColumn: (id) => request(`/api/post-sheet/columns/${id}`, { method: 'DELETE' }),
 
+  // Content Master (linked bidirectionally with Post Tracker via Content ID)
+  getContentMasterPage: ({ page = 1, limit = 15, brand = 'ALL', search = '' } = {}) => {
+    const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (brand && brand !== 'ALL' && brand !== 'All') qs.set('brand', brand);
+    if (search) qs.set('search', search);
+    return request(`/api/content-master?${qs.toString()}`);
+  },
+  addContentMaster: (payload) => request('/api/content-master', { method: 'POST', body: JSON.stringify(payload) }),
+  updateContentMaster: (id, payload) => request(`/api/content-master/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteContentMaster: (id) => request(`/api/content-master/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   // Time Off
   getTimeOffPage: ({ page = 1, limit = 15 } = {}) =>
     request(`/api/timeoff?page=${page}&limit=${limit}`),
@@ -131,6 +142,38 @@ export const api = {
   leaveMeetingParticipant: (roomName, payload) =>
     request(`/api/meetings/${encodeURIComponent(roomName)}/leave`, { method: 'POST', body: JSON.stringify(payload) }),
   markNotificationsRead: () => request('/api/notifications/read-all', { method: 'POST' }),
+
+  // Shared Excel Formatting (live PostgreSQL sync)
+  getSheetFormats: (sheetKey) => request(`/api/sheet-formats/${encodeURIComponent(sheetKey)}`),
+  saveSheetFormats: (sheetKey, formats) =>
+    request(`/api/sheet-formats/${encodeURIComponent(sheetKey)}`, { method: 'PUT', body: JSON.stringify(formats) }),
+
+  // Google Sheets API 2-Way Live Sync
+  getGoogleSheetsStatus: () => request('/api/google-sheets/status'),
+  linkGoogleSheet: (sheetKey, payload) =>
+    request(`/api/google-sheets/link/${encodeURIComponent(sheetKey)}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  syncGoogleSheet: (sheetKey, payload) =>
+    request(`/api/google-sheets/sync/${encodeURIComponent(sheetKey)}`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  // Personal & Shared Notepad (private by default, shareable per note with selected teammates)
+  getNotes: () => request('/api/notes'),
+  getNoteTeam: () => request('/api/notes/team'),
+  createNote: (payload) => request('/api/notes', { method: 'POST', body: JSON.stringify(payload) }),
+  updateNote: (id, payload) => request(`/api/notes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteNote: (id) => request(`/api/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // Team Chat (Outlook / Teams-style 1:1 DMs & Group Chats)
+  getChatUsers: () => request('/api/chat/users'),
+  getChatConversations: () => request('/api/chat/conversations'),
+  createChatConversation: (payload) => request('/api/chat/conversations', { method: 'POST', body: JSON.stringify(payload) }),
+  getChatMessages: (conversationId) => request(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`),
+  sendChatMessage: (conversationId, body) =>
+    request(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
+  deleteChatConversation: (conversationId) => request(`/api/chat/conversations/${encodeURIComponent(conversationId)}`, { method: 'DELETE' }),
+
+  // Dev Tracker AI Roadmap Generator
+  generateDevRoadmap: (payload) =>
+    request('/api/dev-projects/generate-roadmap', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Audit & Analytics
   getAuditLogs: (limit = 50) => request(`/api/audit-logs?limit=${limit}`),

@@ -19,6 +19,10 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
   const [estCompletion, setEstCompletion] = useState('EST. TBD');
   const [lead, setLead] = useState('Shash');
   const [budget, setBudget] = useState('$120,000');
+  const [contactName, setContactName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactNotes, setContactNotes] = useState('');
 
   useEffect(() => {
     if (isOpen && editProject) {
@@ -30,6 +34,10 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
       setEstCompletion(editProject.estCompletion || 'EST. TBD');
       setLead(editProject.lead || 'Shash');
       setBudget(editProject.budget || '$120,000');
+      setContactName(editProject.contactName || '');
+      setContactEmail(editProject.contactEmail || '');
+      setContactPhone(editProject.contactPhone || '');
+      setContactNotes(editProject.contactNotes || '');
     } else if (isOpen) {
       setName('');
       setType('DIGITAL MARKETING');
@@ -39,6 +47,10 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
       setEstCompletion('EST. TBD');
       setLead('Shash');
       setBudget('$120,000');
+      setContactName('');
+      setContactEmail('');
+      setContactPhone('');
+      setContactNotes('');
     }
   }, [isOpen, editProject]);
 
@@ -77,7 +89,11 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
       executionLevel: Number(executionLevel) || 0,
       estCompletion: estCompletion || 'EST. TBD',
       budget,
-      lead
+      lead,
+      contactName: contactName.trim(),
+      contactEmail: contactEmail.trim(),
+      contactPhone: contactPhone.trim(),
+      contactNotes: contactNotes.trim()
     });
 
     onClose();
@@ -85,7 +101,7 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in-50">
-      <div className={`w-full max-w-md rounded-3xl border p-6 md:p-8 relative shadow-2xl transition-all ${
+      <div className={`w-full max-w-md max-h-[92vh] overflow-y-auto rounded-3xl border p-6 md:p-8 relative shadow-2xl transition-all ${
         isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
       }`}>
         <button
@@ -239,6 +255,65 @@ export default function AddProjectModal({ isOpen, onClose, onAddProject, editPro
               >
                 TBD
               </button>
+            </div>
+          </div>
+
+          {/* Optional Client Contact Person Details */}
+          <div className={`rounded-2xl border p-3.5 space-y-3 ${
+            isDark ? 'bg-white/[0.02] border-white/10' : 'bg-zinc-50/70 border-zinc-200'
+          }`}>
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">
+              Client Contact Person (Optional)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[9px]">Name</label>
+                <input
+                  type="text"
+                  value={contactName}
+                  onChange={e => setContactName(e.target.value)}
+                  placeholder="e.g. Rohan Sharma"
+                  className={`w-full p-2.5 rounded-xl border outline-none font-semibold text-xs ${
+                    isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[9px]">Phone Number</label>
+                <input
+                  type="tel"
+                  value={contactPhone}
+                  onChange={e => setContactPhone(e.target.value)}
+                  placeholder="e.g. +91 98765 43210"
+                  className={`w-full p-2.5 rounded-xl border outline-none font-semibold text-xs ${
+                    isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                  }`}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[9px]">Email</label>
+              <input
+                type="email"
+                value={contactEmail}
+                onChange={e => setContactEmail(e.target.value)}
+                placeholder="e.g. client@company.com"
+                className={`w-full p-2.5 rounded-xl border outline-none font-semibold text-xs ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                }`}
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[9px]">Details / Notes</label>
+              <textarea
+                rows={2}
+                value={contactNotes}
+                onChange={e => setContactNotes(e.target.value)}
+                placeholder="Role, requirements, preferred call time, or any extra details..."
+                className={`w-full p-2.5 rounded-xl border outline-none font-semibold text-xs resize-none ${
+                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                }`}
+              />
             </div>
           </div>
 

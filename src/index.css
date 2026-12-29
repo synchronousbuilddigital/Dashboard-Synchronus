@@ -652,6 +652,82 @@ html[data-theme-template="ios-glass"] .motion-click-ripple {
   }
 }
 
+@keyframes motionPageForward {
+  0% {
+    opacity: 0;
+    transform: translate3d(20px, 10px, 0) scale(0.985);
+    filter: blur(4px);
+  }
+
+  65% {
+    filter: blur(0px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes motionPageBackward {
+  0% {
+    opacity: 0;
+    transform: translate3d(-20px, 10px, 0) scale(0.985);
+    filter: blur(4px);
+  }
+
+  65% {
+    filter: blur(0px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes motionSheetSwap {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.992);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motionBeamSweep {
+  0% {
+    transform: translateX(-100%) scaleX(0.4);
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(100%) scaleX(0.8);
+    opacity: 0;
+  }
+}
+
+@keyframes motionCollapseOpen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.985);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @keyframes motionChartDraw {
   0% {
     opacity: 0.2;
@@ -676,38 +752,92 @@ html[data-theme-template="ios-glass"] .motion-click-ripple {
   }
 }
 
-/* Page / tab transition: crisp GPU-only fade + lift (no stutter on heavy grids) */
-.motion-page-enter {
-  animation: motionBlurLiftIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+/* Page / tab transition: directional GPU slide + focus blur settle */
+.motion-page-enter,
+.motion-page-forward {
+  animation: motionPageForward 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-/* Smooth lightweight stagger on top-level sections only (never on 35+ calendar cells) */
-.motion-page-enter>div>* {
-  animation: motionBlurLiftIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+.motion-page-backward {
+  animation: motionPageBackward 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-.motion-page-enter>div>*:nth-child(1) {
+/* Top accent beam sweep on route change */
+.motion-route-beam {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  pointer-events: none;
+  z-index: 9998;
+  background: linear-gradient(90deg, transparent 0%, #6366f1 35%, #10b981 65%, transparent 100%);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.6);
+  animation: motionBeamSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Smooth workbook sheet swap (Post Tracker <-> Content Master) */
+.motion-sheet-swap {
+  animation: motionSheetSwap 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Smooth dropdown / accordion content reveal */
+.motion-collapse-open {
+  animation: motionCollapseOpen 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Smooth lightweight stagger on top-level sections */
+.motion-page-enter>div>*,
+.motion-page-forward>div>*,
+.motion-page-backward>div>* {
+  animation: motionSheetSwap 0.34s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.motion-page-enter>div>*:nth-child(1),
+.motion-page-forward>div>*:nth-child(1),
+.motion-page-backward>div>*:nth-child(1) {
   animation-delay: 0ms;
 }
 
-.motion-page-enter>div>*:nth-child(2) {
-  animation-delay: 30ms;
+.motion-page-enter>div>*:nth-child(2),
+.motion-page-forward>div>*:nth-child(2),
+.motion-page-backward>div>*:nth-child(2) {
+  animation-delay: 45ms;
 }
 
-.motion-page-enter>div>*:nth-child(3) {
-  animation-delay: 60ms;
-}
-
-.motion-page-enter>div>*:nth-child(4) {
+.motion-page-enter>div>*:nth-child(3),
+.motion-page-forward>div>*:nth-child(3),
+.motion-page-backward>div>*:nth-child(3) {
   animation-delay: 85ms;
 }
 
-.motion-page-enter>div>*:nth-child(n+5) {
-  animation-delay: 105ms;
+.motion-page-enter>div>*:nth-child(4),
+.motion-page-forward>div>*:nth-child(4),
+.motion-page-backward>div>*:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.motion-page-enter>div>*:nth-child(n+5),
+.motion-page-forward>div>*:nth-child(n+5),
+.motion-page-backward>div>*:nth-child(n+5) {
+  animation-delay: 150ms;
+}
+
+/* Subtle interactive elevation for card grids */
+.motion-page-forward .grid>div.rounded-3xl,
+.motion-page-backward .grid>div.rounded-3xl {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease;
+}
+
+.motion-page-forward .grid>div.rounded-3xl:hover,
+.motion-page-backward .grid>div.rounded-3xl:hover {
+  transform: translateY(-2px);
 }
 
 /* Smooth left-to-right draw on full-width chart SVGs only */
 .motion-page-enter svg.w-full,
+.motion-page-forward svg.w-full,
+.motion-page-backward svg.w-full,
 .motion-chart-reveal {
   animation: motionChartDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
 }
@@ -737,15 +867,22 @@ a[role="button"],
 button:not(:disabled):active,
 a[role="button"]:active,
 [data-ripple]:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .motion-page-enter,
+  .motion-page-forward,
+  .motion-page-backward,
+  .motion-route-beam,
+  .motion-sheet-swap,
+  .motion-collapse-open,
   .motion-page-enter>div>*,
-  .motion-page-enter .grid>*,
+  .motion-page-forward>div>*,
+  .motion-page-backward>div>*,
   .motion-page-enter svg.w-full,
+  .motion-page-forward svg.w-full,
+  .motion-page-backward svg.w-full,
   .motion-chart-reveal,
   .motion-click-ripple {
     animation: none !important;

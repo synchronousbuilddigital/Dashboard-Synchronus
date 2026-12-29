@@ -3,6 +3,7 @@ import { Plus, Trash2, ExternalLink, Columns, Table2, Search, X } from 'lucide-r
 import { api } from '../api/client';
 import PaginationBar from './PaginationBar';
 import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
+import GoogleSheetSyncButton from './GoogleSheetSyncButton';
 
 const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -59,7 +60,7 @@ function extractDayName(post) {
   return '-';
 }
 
-function EditableCell({ value, onCommit, placeholder = '', disabled = false, className = '', type = 'text' }) {
+function EditableCell({ value, onCommit, placeholder = '', disabled = false, className = '', type = 'text', list }) {
   const [draft, setDraft] = useState(value ?? '');
 
   useEffect(() => {
@@ -76,6 +77,7 @@ function EditableCell({ value, onCommit, placeholder = '', disabled = false, cla
   return (
     <input
       type={type}
+      list={list}
       value={draft}
       disabled={disabled}
       placeholder={placeholder}
@@ -99,6 +101,7 @@ const TYPE_OPTIONS = ['REEL', 'CAROUSEL', 'STATIC POST', 'VIDEO', 'STORY', 'YOUT
 
 export default function PostTrackerSheetView({
   posts = [],
+  contentMaster = [],
   postSheetColumns = [],
   canManage = false,
   isDark = false,
@@ -296,6 +299,7 @@ export default function PostTrackerSheetView({
 
           {canManage && (
             <>
+              <GoogleSheetSyncButton sheetKey="post_tracker" isDark={isDark} />
               {isAddingCol ? (
                 <form onSubmit={handleCreateColumn} className="flex items-center gap-1.5">
                   <input
@@ -351,6 +355,14 @@ export default function PostTrackerSheetView({
 
       {/* Excel Formatting Toolbar */}
       <ExcelFormatToolbar fmt={excelFmt} isDark={isDark} />
+
+      <datalist id="cm-content-ids">
+        {contentMaster.map((cm) => (
+          <option key={cm.id} value={cm.contentId}>
+            {cm.brand ? `${cm.brand} — ` : ''}{cm.topic || cm.contentFor || ''}
+          </option>
+        ))}
+      </datalist>
 
       {/* Spreadsheet Table */}
       <div className="overflow-x-auto">
@@ -455,6 +467,7 @@ export default function PostTrackerSheetView({
                   <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5 font-mono text-indigo-400 font-bold">
                     <EditableCell
                       value={post.contentId}
+                      list="cm-content-ids"
                       disabled={!canManage}
                       placeholder="SYN50"
                       onCommit={(val) => onUpdatePost(post.id, { contentId: val })}
@@ -529,8 +542,16 @@ export default function PostTrackerSheetView({
                     />
                   </td>
 
-                  <td className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5">
+                  <td
+                    className="py-1.5 px-1.5 border-r border-zinc-200/40 dark:border-white/5"
+                    title={post.isLinkFromContentMaster ? 'Final Link auto-linked from Content Master via Content ID' : 'Manual Final Link (or link via Content ID)'}
+                  >
                     <div className="flex items-center gap-1">
+                      {post.isLinkFromContentMaster && (
+                        <span className="text-[10px] font-bold text-indigo-400 shrink-0" title="Auto-linked from Content Master">
+                          🔗
+                        </span>
+                      )}
                       <EditableCell
                         value={post.liveLink}
                         disabled={!canManage}

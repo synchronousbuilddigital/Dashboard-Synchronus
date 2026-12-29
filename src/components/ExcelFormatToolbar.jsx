@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { api, getToken } from '../api/client';
 import {
   Bold,
   Italic,
@@ -39,57 +40,70 @@ const EMPTY_FMT = { rows: {}, cols: {}, cells: {} };
  * Click a row number (#) to select the whole row, or a column header to select the whole column.
  */
 export function useExcelFormatting(sheetKey) {
-  const storageKey = `syn_excel_fmt_${sheetKey}`;
-
-  const [formats, setFormats] = useState(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          return {
-            rows: parsed.rows || {},
-            cols: parsed.cols || {},
-            cells: parsed.cells || {}
-          };
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return EMPTY_FMT;
-  });
-
+  const [formats, setFormats] = useState(EMPTY_FMT);
   // { type: 'row' | 'col' | 'cell', key: string, label: string }
   const [selection, setSelection] = useState(null);
+  const saveTimerRef = useRef(null);
+  const skipNextFetchRef = useRef(false);
 
-  useEffect(() => {
+  const loadFromServer = useCallback(async () => {
+    if (!sheetKey) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(formats));
+      const data = await api.getSheetFormats(sheetKey);
+      setFormats({
+        rows: data?.rows || {},
+        cols: data?.cols || {},
+        cells: data?.cells || {}
+      });
     } catch {
-      // ignore storage quota
+      // ignore if offline
     }
-  }, [storageKey, formats]);
+  }, [sheetKey]);
 
-  // Reload if sheetKey changes (e.g. switching Campaign sheets)
   useEffect(() => {
     setSelection(null);
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setFormats({
-          rows: parsed?.rows || {},
-          cols: parsed?.cols || {},
-          cells: parsed?.cells || {}
-        });
-      } else {
-        setFormats(EMPTY_FMT);
+    loadFromServer();
+  }, [sheetKey, loadFromServer]);
+
+  // Listen for live SSE updates from other team members
+  useEffect(() => {
+    const token = getToken();
+    if (!token || !sheetKey) return undefined;
+    const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+    es.addEventListener('sheet_format_changed', (ev) => {
+      try {
+        const msg = JSON.parse(ev.data || '{}');
+        if (msg.sheetKey === sheetKey) {
+          if (skipNextFetchRef.current) {
+            skipNextFetchRef.current = false;
+            return;
+          }
+          loadFromServer();
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      setFormats(EMPTY_FMT);
-    }
-  }, [storageKey]);
+    });
+    return () => es.close();
+  }, [sheetKey, loadFromServer]);
+
+  const persistFormats = useCallback(
+    (nextFormats) => {
+      if (!sheetKey) return;
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        skipNextFetchRef.current = true;
+        api.saveSheetFormats(sheetKey, nextFormats).catch(() => {
+          skipNextFetchRef.current = false;
+        });
+      }, 160);
+    },
+    [sheetKey]
+  );
+
+  useEffect(() => () => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+  }, []);
 
   const selectRow = useCallback((rowKey, label) => {
     setSelection((prev) =>
@@ -126,10 +140,12 @@ export function useExcelFormatting(sheetKey) {
         const nextBucket = { ...prev[bucket] };
         const existing = nextBucket[selection.key] || {};
         nextBucket[selection.key] = { ...existing, ...patch };
-        return { ...prev, [bucket]: nextBucket };
+        const next = { ...prev, [bucket]: nextBucket };
+        persistFormats(next);
+        return next;
       });
     },
-    [selection]
+    [selection, persistFormats]
   );
 
   const toggleFormat = useCallback(
@@ -140,10 +156,12 @@ export function useExcelFormatting(sheetKey) {
         const nextBucket = { ...prev[bucket] };
         const existing = nextBucket[selection.key] || {};
         nextBucket[selection.key] = { ...existing, [prop]: !existing[prop] };
-        return { ...prev, [bucket]: nextBucket };
+        const next = { ...prev, [bucket]: nextBucket };
+        persistFormats(next);
+        return next;
       });
     },
-    [selection]
+    [selection, persistFormats]
   );
 
   const clearSelectionFormat = useCallback(() => {
@@ -152,14 +170,17 @@ export function useExcelFormatting(sheetKey) {
     setFormats((prev) => {
       const nextBucket = { ...prev[bucket] };
       delete nextBucket[selection.key];
-      return { ...prev, [bucket]: nextBucket };
+      const next = { ...prev, [bucket]: nextBucket };
+      persistFormats(next);
+      return next;
     });
-  }, [selection]);
+  }, [selection, persistFormats]);
 
   const clearAllFormats = useCallback(() => {
     setFormats(EMPTY_FMT);
     setSelection(null);
-  }, []);
+    persistFormats(EMPTY_FMT);
+  }, [persistFormats]);
 
   // Merge row -> col -> cell inline CSS styles
   const getStyle = useCallback(

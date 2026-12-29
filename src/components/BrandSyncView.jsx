@@ -257,6 +257,31 @@ export default function BrandSyncView({
           </div>
         </div>
 
+        {/* Optional Client Contact Details Card */}
+        {(selectedUnit.contactName || selectedUnit.contactEmail || selectedUnit.contactPhone || selectedUnit.contactNotes) && (
+          <div className={`p-4 rounded-2xl border flex flex-wrap items-start justify-between gap-4 ${cardSurface}`}>
+            <div className="space-y-1">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">Client Contact Person</div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+                {selectedUnit.contactName && <span className="font-bold">{selectedUnit.contactName}</span>}
+                {selectedUnit.contactPhone && (
+                  <a href={`tel:${selectedUnit.contactPhone}`} className="text-sky-400 hover:underline font-mono">
+                    {selectedUnit.contactPhone}
+                  </a>
+                )}
+                {selectedUnit.contactEmail && (
+                  <a href={`mailto:${selectedUnit.contactEmail}`} className="text-indigo-400 hover:underline">
+                    {selectedUnit.contactEmail}
+                  </a>
+                )}
+              </div>
+              {selectedUnit.contactNotes && (
+                <p className="text-[11px] text-zinc-400 max-w-2xl">{selectedUnit.contactNotes}</p>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 4 Company Analytics KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className={`p-5 rounded-3xl border shadow-xl ${cardSurface}`}>
@@ -523,9 +548,22 @@ export default function BrandSyncView({
                     </button>
                   </div>
 
-                  <p className="text-[11px] text-zinc-400 mb-3">
+                  <p className="text-[11px] text-zinc-400 mb-2">
                     Execution at <strong>{proj.executionLevel}%</strong> ({proj.status}) • Spend: ₹{work.adSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                   </p>
+
+                  {(proj.contactName || proj.contactEmail || proj.contactPhone || proj.contactNotes) && (
+                    <div className={`mb-3 p-2.5 rounded-xl border text-[11px] space-y-0.5 ${
+                      isDark ? 'bg-white/[0.04] border-white/10 text-zinc-300' : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                    }`}>
+                      {proj.contactName && <div className="font-bold">{proj.contactName}</div>}
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                        {proj.contactPhone && <a href={`tel:${proj.contactPhone}`} className="text-sky-400 hover:underline font-mono">{proj.contactPhone}</a>}
+                        {proj.contactEmail && <a href={`mailto:${proj.contactEmail}`} className="text-indigo-400 hover:underline">{proj.contactEmail}</a>}
+                      </div>
+                      {proj.contactNotes && <div className="text-[10px] text-zinc-400">{proj.contactNotes}</div>}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap gap-1.5">
                     <button

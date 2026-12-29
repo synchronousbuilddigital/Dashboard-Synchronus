@@ -15,9 +15,11 @@ import {
   MessageSquarePlus,
   Check,
   LayoutGrid,
-  GanttChart
+  GanttChart,
+  Sparkles
 } from 'lucide-react';
 import DevTimelineView from './DevTimelineView';
+import AIRoadmapModal from './AIRoadmapModal';
 
 const STAGES = ['PLANNING', 'IN DEV', 'CODE REVIEW', 'QA / TESTING', 'STAGING', 'DEPLOYED'];
 const HEALTH_OPTIONS = ['ON TRACK', 'AT RISK', 'BLOCKED'];
@@ -38,6 +40,7 @@ export default function DevTrackerView({
   const [healthFilter, setHealthFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('timeline'); // 'timeline' | 'cards'
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [aiRoadmapProject, setAiRoadmapProject] = useState(null);
   const [newMilestoneDrafts, setNewMilestoneDrafts] = useState({});
   const [updateDrafts, setUpdateDrafts] = useState({});
   const [assignMenuProjId, setAssignMenuProjId] = useState(null);
@@ -310,6 +313,7 @@ export default function DevTrackerView({
           canManage={canManage}
           isDark={isDark}
           onUpdateProject={onUpdateProject}
+          onOpenAIRoadmap={(proj) => setAiRoadmapProject(proj)}
         />
       ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -647,6 +651,22 @@ export default function DevTrackerView({
         )}
       </div>
       )}
+
+      {/* AI Project Roadmap Generator Modal */}
+      <AIRoadmapModal
+        isOpen={Boolean(aiRoadmapProject)}
+        project={aiRoadmapProject}
+        isDark={isDark}
+        onClose={() => setAiRoadmapProject(null)}
+        onApplyRoadmap={async (proj, patch) => {
+          await onUpdateProject?.(proj.id, {
+            milestones: patch.milestones,
+            techStack: patch.techStack,
+            targetDate: patch.targetDate,
+            progress: 0
+          });
+        }}
+      />
 
       {/* Create Tech Project Modal */}
       {showCreateModal && (

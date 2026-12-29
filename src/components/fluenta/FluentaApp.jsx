@@ -43,7 +43,8 @@ import {
   Wallet,
   Code2,
   Menu,
-  Video
+  Video,
+  StickyNote
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import OverviewAnalyticsWidget from './OverviewAnalyticsWidget';
@@ -59,8 +60,11 @@ const AccessControlView = lazy(() => import('../AccessControlView'));
 const BrandSyncView = lazy(() => import('../BrandSyncView'));
 const AttendanceMonSatView = lazy(() => import('../AttendanceMonSatView'));
 const PostTrackerSheetView = lazy(() => import('../PostTrackerSheetView'));
+const ContentMasterSheetView = lazy(() => import('../ContentMasterSheetView'));
 const SalaryManagementView = lazy(() => import('../SalaryManagementView'));
 const DevTrackerView = lazy(() => import('../DevTrackerView'));
+const NotepadView = lazy(() => import('../NotepadView'));
+const TeamChatView = lazy(() => import('../TeamChatView'));
 
 export default function FluentaApp({ 
   tasks, 
@@ -68,12 +72,16 @@ export default function FluentaApp({
   onOpenTaskModal,
   onDeleteTask,
   posts, 
+  contentMaster = [],
   postSheetColumns = [],
   onAddPost,
   onUpdatePost,
   onDeletePost,
   onAddPostSheetColumn,
   onDeletePostSheetColumn,
+  onAddContentMaster,
+  onUpdateContentMaster,
+  onDeleteContentMaster,
   onOpenPostModal,
   members,
   fluentaTheme,
@@ -143,6 +151,8 @@ export default function FluentaApp({
   onOpenLogin
 }) {
   const [activeTab, setActiveTab] = useState('Overview');
+  const [navDirection, setNavDirection] = useState('forward');
+  const prevTabRef = React.useRef('Overview');
   const isDark = fluentaTheme === 'dark';
 
   const [showNotifications, setShowNotifications] = useState(false);
@@ -161,8 +171,10 @@ export default function FluentaApp({
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverCol, setDragOverCol] = useState(null);
   const [expandedTaskId, setExpandedTaskId] = useState(null);
+  const [expandedMemberTasks, setExpandedMemberTasks] = useState({});
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [postViewMode, setPostViewMode] = useState('CARDS');
+  const [activePostSheet, setActivePostSheet] = useState('POST_TRACKER');
   const [reelCategoryFilter, setReelCategoryFilter] = useState('ALL');
   const [showLeaveForm, setShowLeaveForm] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
@@ -268,6 +280,8 @@ export default function FluentaApp({
     { id: 'Calendar', icon: Calendar, perm: 'view_calendar' },
     { id: 'Events', icon: Sparkles, perm: 'view_events' },
     { id: 'Meetings', icon: Video, perm: 'view_overview' },
+    { id: 'Chat', icon: MessageSquare, perm: 'view_overview' },
+    { id: 'Notepad', icon: StickyNote, perm: 'view_overview' },
     { id: 'Team', icon: Users, perm: 'view_team' },
     { id: 'Tasks', icon: CheckSquare, perm: 'view_tasks' },
     { id: 'Post Tracker', icon: BookOpen, perm: 'view_posts' },
@@ -304,6 +318,14 @@ export default function FluentaApp({
     if (item.adminOnly) return currentUser?.role === 'ADMIN';
     return effectiveHasPerm(item.perm);
   });
+
+  React.useEffect(() => {
+    if (prevTabRef.current === activeTab) return;
+    const prevIdx = navItems.findIndex((i) => i.id === prevTabRef.current);
+    const nextIdx = navItems.findIndex((i) => i.id === activeTab);
+    setNavDirection(nextIdx >= prevIdx ? 'forward' : 'backward');
+    prevTabRef.current = activeTab;
+  }, [activeTab, navItems]);
 
   const scopedTasks = useMemo(
     () => (deptScope.isUnrestricted ? tasks : tasks.filter(deptScope.matchesTask)),
@@ -385,8 +407,9 @@ export default function FluentaApp({
     };
     (clients || []).forEach((c) => add(c.name || c.brand));
     (posts || []).forEach((p) => add(p.company));
+    (contentMaster || []).forEach((cm) => add(cm.brand));
     return ['ALL', ...Array.from(map.values())];
-  }, [clients, posts]);
+  }, [clients, posts, contentMaster]);
   const reelCategories = ['ALL', 'AI AND AUTOMATION', 'SOCIAL MEDIA', 'SEO OPTIMIZATION'];
 
   // Live-computed Velocity & Burndown Chart Data from DB records (tasks, posts, calendarEvents)
@@ -804,7 +827,8 @@ export default function FluentaApp({
         {/* MAIN VIEW CONTENT AREA (Scrollable independently)   */}
         {/* =================================================== */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-8">
-          <div key={activeTab} className="motion-page-enter">
+          <div key={`beam-${activeTab}`} className="motion-route-beam" aria-hidden="true" />
+          <div key={activeTab} className={navDirection === 'backward' ? 'motion-page-backward' : 'motion-page-forward'}>
             <Suspense
               fallback={
                 <div className="flex items-center justify-center py-20 text-xs font-bold uppercase tracking-wider text-zinc-400">
@@ -1106,29 +1130,32 @@ export default function FluentaApp({
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredMembers.map((m) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+              {filteredMembers.map((m) => {
+                const isCardOpen = Boolean(expandedMemberTasks[m.id]);
+                const memberTasks = m.tasks || [];
+                return (
                 <div 
                   key={m.id}
-                  className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${
+                  className={`p-5 rounded-3xl border shadow-xl flex flex-col justify-between transition-all ${
                     isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
                   }`}
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-3 mb-4">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-lg text-white shadow-md ${m.avatarBg}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-base text-white shadow-md shrink-0 ${m.avatarBg}`}>
                           {m.avatar}
                         </div>
-                        <div>
-                          <h3 className="font-extrabold text-base leading-tight">{m.name}</h3>
+                        <div className="min-w-0">
+                          <h3 className="font-extrabold text-base leading-tight truncate">{m.name}</h3>
                           <p className="text-xs text-zinc-400 font-medium truncate max-w-[170px]">{m.email}</p>
                           <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40">
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40 whitespace-nowrap">
                               {m.department}
                             </span>
                             {m.role && (
-                              <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-purple-500/15 text-purple-400 border border-purple-500/20">
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-purple-500/15 text-purple-400 border border-purple-500/20 whitespace-nowrap">
                                 {m.role}
                               </span>
                             )}
@@ -1136,65 +1163,110 @@ export default function FluentaApp({
                         </div>
                       </div>
 
-                      {currentUser?.role === 'ADMIN' && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => navigateToTab('Access Control', { search: m.name })}
-                            className="px-2 py-1 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 border border-indigo-500/20"
-                            title="Manage Role & Access Control"
-                          >
-                            Access ↗
-                          </button>
-                          <button
-                            onClick={() => onDeleteMember(m.id)}
-                            className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                            title="Delete Member"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {currentUser?.role === 'ADMIN' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => navigateToTab('Access Control', { search: m.name })}
+                              className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 border border-indigo-500/20 whitespace-nowrap shrink-0"
+                              title="Manage Role & Access Control"
+                            >
+                              Access ↗
+                            </button>
+                            <button
+                              onClick={() => onDeleteMember(m.id)}
+                              className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                              title="Delete Member"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Single Dropdown Toggle for Performance, Active/Score & Recent Tasks */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedMemberTasks((prev) => ({
+                          ...prev,
+                          [m.id]: !prev[m.id]
+                        }))
+                      }
+                      className={`mt-4 w-full px-3 py-2 rounded-xl border text-[10px] font-bold uppercase tracking-wider flex items-center justify-between transition ${
+                        isDark
+                          ? 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/[0.06]'
+                          : 'bg-zinc-50 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span>{isCardOpen ? 'Hide Details' : 'Performance & Tasks'}</span>
+                        <span className="font-mono text-emerald-500">{m.performanceRate}%</span>
+                      </span>
+                      {isCardOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       )}
-                    </div>
+                    </button>
 
-                    <div className="mb-4">
-                      <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                        <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Performance Rate</span>
-                        <span className="font-mono">{m.performanceRate}%</span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                          style={{ width: `${m.performanceRate}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 mb-4">
-                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
-                        <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Active</span>
-                        <span className="text-xl font-extrabold">{m.activeTasks}</span>
-                      </div>
-                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
-                        <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Score</span>
-                        <span className="text-xl font-extrabold text-emerald-500">{m.score}</span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Recent Tasks</span>
-                      {m.tasks.slice(0, 2).map((t, idx) => (
-                        <div key={idx} className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 text-xs flex items-center justify-between">
-                          <span className="font-semibold truncate">{t.title} <span className="text-[10px] opacity-60">({t.id})</span></span>
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                            {t.status}
-                          </span>
+                    {isCardOpen && (
+                      <div className="mt-4 space-y-4 motion-collapse-open">
+                        <div>
+                          <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                            <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Performance Rate</span>
+                            <span className="font-mono">{m.performanceRate}%</span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                              style={{ width: `${m.performanceRate}%` }}
+                            />
+                          </div>
                         </div>
-                      ))}
-                    </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
+                            <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Active</span>
+                            <span className="text-xl font-extrabold">{m.activeTasks}</span>
+                          </div>
+                          <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
+                            <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Score</span>
+                            <span className="text-xl font-extrabold text-emerald-500">{m.score}</span>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                            Recent Tasks ({memberTasks.length})
+                          </span>
+                          {memberTasks.length === 0 ? (
+                            <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/30 text-[11px] text-zinc-400 text-center">
+                              No tasks assigned yet
+                            </div>
+                          ) : (
+                            memberTasks.slice(0, 5).map((t, idx) => (
+                              <div
+                                key={idx}
+                                className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 text-xs flex items-center justify-between gap-2"
+                              >
+                                <span className="font-semibold truncate min-w-0">
+                                  {t.title} <span className="text-[10px] opacity-60">({t.id})</span>
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                                  {t.status}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="pt-3 border-t border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       {(() => {
                         const att = attendance.find((a) => a.name.toLowerCase() === m.name.toLowerCase());
@@ -1203,7 +1275,7 @@ export default function FluentaApp({
                           <button
                             onClick={() => navigateToTab('Attendance', { search: m.name })}
                             title="View in Attendance"
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors whitespace-nowrap ${
                               isPresent
                                 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20'
                                 : 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20 hover:text-zinc-200'
@@ -1215,20 +1287,21 @@ export default function FluentaApp({
                       })()}
                       <button
                         onClick={() => navigateToTab('Tasks', { search: m.name })}
-                        className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20"
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 whitespace-nowrap"
                       >
                         View Tasks
                       </button>
                     </div>
                     <button 
                       onClick={() => onOpenTaskModal({ assignee: m.name })}
-                      className="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                      className="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap"
                     >
                       Assign Task
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1600,18 +1673,88 @@ export default function FluentaApp({
             </div>
 
             {postViewMode === 'SHEET' ? (
-              <PostTrackerSheetView
-                posts={filteredPosts}
-                postSheetColumns={postSheetColumns}
-                canManage={effectiveHasPerm('manage_posts')}
-                isDark={isDark}
-                brandFilter={brandFilter}
-                onAddPost={onAddPost}
-                onUpdatePost={onUpdatePost}
-                onDeletePost={onDeletePost}
-                onAddColumn={onAddPostSheetColumn}
-                onDeleteColumn={onDeletePostSheetColumn}
-              />
+              <div className="space-y-3">
+                {/* Active Sheet */}
+                <div key={activePostSheet} className="motion-sheet-swap">
+                {activePostSheet === 'POST_TRACKER' ? (
+                  <PostTrackerSheetView
+                    posts={filteredPosts}
+                    contentMaster={contentMaster}
+                    postSheetColumns={postSheetColumns}
+                    canManage={effectiveHasPerm('manage_posts')}
+                    isDark={isDark}
+                    brandFilter={brandFilter}
+                    onAddPost={onAddPost}
+                    onUpdatePost={onUpdatePost}
+                    onDeletePost={onDeletePost}
+                    onAddColumn={onAddPostSheetColumn}
+                    onDeleteColumn={onDeletePostSheetColumn}
+                  />
+                ) : (
+                  <ContentMasterSheetView
+                    contentMaster={contentMaster}
+                    canManage={effectiveHasPerm('manage_posts')}
+                    isAdmin={currentUser?.role === 'ADMIN'}
+                    isDark={isDark}
+                    brandFilter={brandFilter}
+                    onAddContent={onAddContentMaster}
+                    onUpdateContent={onUpdateContentMaster}
+                    onDeleteContent={onDeleteContentMaster}
+                    onScheduleFromContent={async (cm) => {
+                      if (!onAddPost) return;
+                      await onAddPost({
+                        id: `p-${Date.now()}`,
+                        date: cm.creationDate || '',
+                        dayLabel: '',
+                        badge: '',
+                        company: cm.brand || '',
+                        contentId: cm.contentId || '',
+                        title: cm.topic || `${cm.contentFor || 'POST'} for ${cm.brand || 'Brand'}`,
+                        time: '11:00 AM',
+                        type: cm.contentFor || cm.contentType || 'STATIC POST',
+                        assignedTo: cm.editorName || cm.creatorName || currentUser?.name || '',
+                        status: 'SCHEDULED',
+                        liveLink: cm.editedLink || cm.rawLink || '',
+                        postedLink: '',
+                        clientRemarks: '',
+                        extraCols: {}
+                      });
+                      setActivePostSheet('POST_TRACKER');
+                    }}
+                  />
+                )}
+                </div>
+
+                {/* Excel-style Bottom Workbook Sheet Tabs */}
+                <div className={`flex items-center gap-1 px-3 py-1.5 rounded-2xl border w-fit ${
+                  isDark ? 'bg-[#13141c] border-white/10' : 'bg-zinc-100 border-zinc-200'
+                }`}>
+                  <button
+                    onClick={() => setActivePostSheet('POST_TRACKER')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                      activePostSheet === 'POST_TRACKER'
+                        ? (isDark ? 'bg-[#181924] text-emerald-400 shadow border border-emerald-500/30' : 'bg-white text-emerald-700 shadow border border-emerald-200')
+                        : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Table2 className="w-3.5 h-3.5" />
+                    <span>Post Tracker</span>
+                    <span className="text-[10px] opacity-60">({posts.length})</span>
+                  </button>
+                  <button
+                    onClick={() => setActivePostSheet('CONTENT_MASTER')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                      activePostSheet === 'CONTENT_MASTER'
+                        ? (isDark ? 'bg-[#181924] text-indigo-400 shadow border border-indigo-500/30' : 'bg-white text-indigo-700 shadow border border-indigo-200')
+                        : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Content Master</span>
+                    <span className="text-[10px] opacity-60">({contentMaster.length})</span>
+                  </button>
+                </div>
+              </div>
             ) : (
             <div className="space-y-6">
               {(() => {
@@ -2194,6 +2337,25 @@ export default function FluentaApp({
             isDark={isDark}
             searchQuery={searchQuery}
             onUpsertSalary={onUpsertSalary}
+          />
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW: PERSONAL NOTEPAD (PRIVATE PER USER)           */}
+        {/* =================================================== */}
+        {activeTab === 'Chat' && (
+          <TeamChatView
+            isDark={isDark}
+            currentUser={currentUser}
+            members={members}
+          />
+        )}
+
+        {activeTab === 'Notepad' && (
+          <NotepadView
+            isDark={isDark}
+            currentUser={currentUser}
+            members={members}
           />
         )}
 
