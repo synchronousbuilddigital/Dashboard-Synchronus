@@ -3,7 +3,7 @@ import { useTheme } from '../context/ThemeContext';
 import { X } from 'lucide-react';
 import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
-export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask = null, members = [] }) {
+export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask = null, members = [], brands = [] }) {
   const { themeMode, isDark } = useTheme();
   const isEmber = themeMode === 'ember';
 
@@ -20,6 +20,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
     category: 'CONTENT',
     platform: 'INSTAGRAM',
     type: 'REEL',
+    brand: '',
     startDate: todayIso,
     endDate: todayIso,
     scheduledDate: todayIso,
@@ -42,7 +43,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
         : editTask.assignee
         ? String(editTask.assignee).split(',').map((s) => s.trim()).filter(Boolean)
         : [];
-      setForm({ ...editTask, assignees: parsedAssignees, assignee: parsedAssignees.join(', ') || editTask.assignee });
+      setForm({ ...editTask, brand: editTask.brand || '', assignees: parsedAssignees, assignee: parsedAssignees.join(', ') || editTask.assignee });
     } else {
       const first = members[0]?.name || 'Harshit';
       setForm({
@@ -214,6 +215,27 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
                 <option value="COMPLETED">COMPLETED</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">
+              BRAND <span className="text-zinc-500 font-normal normal-case">(optional — leave blank for internal / general task)</span>
+            </label>
+            <select
+              value={form.brand || ''}
+              onChange={(e) => setForm({ ...form, brand: e.target.value })}
+              className={`w-full p-3 rounded-2xl border outline-none font-bold ${
+                isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+              }`}
+            >
+              <option value="">None (Internal / General Task)</option>
+              {brands.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+              {form.brand && !brands.includes(form.brand) && (
+                <option value={form.brand}>{form.brand}</option>
+              )}
+            </select>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

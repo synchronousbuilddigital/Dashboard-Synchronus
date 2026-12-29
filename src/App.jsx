@@ -1177,6 +1177,7 @@ export default function App() {
         }}
         onSaveTask={handleSaveTask}
         members={members}
+        brands={availableBrands}
         editTask={editingTask}
       />
 
@@ -1224,6 +1225,7 @@ export default function App() {
         onSaveEvent={handleSaveEvent}
         editEvent={editingEvent}
         defaultDate={eventDefaultDate}
+        brands={availableBrands}
       />
 
       <AddCampaignModal

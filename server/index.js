@@ -138,6 +138,7 @@ async function formatTask(t) {
     category: t.category,
     platform: t.platform,
     type: t.type,
+    brand: t.brand || '',
     scheduledDate: t.scheduled_date,
     scheduledTime: t.scheduled_time,
     startDate: t.start_date || '',
@@ -175,6 +176,7 @@ async function getAllTasksFormatted() {
       category: t.category,
       platform: t.platform,
       type: t.type,
+      brand: t.brand || '',
       scheduledDate: t.scheduled_date,
       scheduledTime: t.scheduled_time,
       startDate: t.start_date || '',
@@ -199,6 +201,7 @@ function formatCalendarEvent(e) {
     eventDate: e.event_date,
     eventTime: e.event_time || '10:00 AM',
     category: e.category || 'MEETING',
+    brand: e.brand || '',
     status: e.status || 'PENDING',
     declineReason: e.decline_reason || '',
     createdBy: e.created_by || 'Admin',
@@ -1304,13 +1307,14 @@ app.post('/api/tasks', requireAuth, requirePermission('manage_tasks'), async (re
 
   await execute(
     `INSERT INTO tasks (
-      id, code, title, assignee, assignee_id, assignees_json, column_name, priority, category, platform, type,
+      id, code, title, assignee, assignee_id, assignees_json, column_name, priority, category, platform, type, brand,
       scheduled_date, scheduled_time, start_date, end_date, edit_status, review_status, status_badge,
       raw_asset_url, final_output_url, admin_notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, code, b.title, primaryAssignee, assigneeUser?.id || null, JSON.stringify(assigneesList),
       column, b.priority || 'MEDIUM', b.category || 'GENERAL', b.platform || 'INSTAGRAM', b.type || 'REEL',
+      String(b.brand || '').trim(),
       b.scheduledDate || b.endDate || '', b.scheduledTime || 'TBA',
       b.startDate || '', b.endDate || b.scheduledDate || '',
       b.editStatus || 'IN QUEUE', b.reviewStatus || 'PENDING', statusBadge,
@@ -1347,7 +1351,7 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
 
   await execute(
     `UPDATE tasks SET
-      title = ?, assignee = ?, assignees_json = ?, column_name = ?, priority = ?, category = ?, platform = ?, type = ?,
+      title = ?, assignee = ?, assignees_json = ?, column_name = ?, priority = ?, category = ?, platform = ?, type = ?, brand = ?,
       scheduled_date = ?, scheduled_time = ?, start_date = ?, end_date = ?, edit_status = ?, review_status = ?, status_badge = ?,
       raw_asset_url = ?, final_output_url = ?, admin_notes = ?, due_reminder_sent_at = ?, updated_at = ?
     WHERE id = ?`,
@@ -1360,6 +1364,7 @@ app.patch('/api/tasks/:id', requireAuth, async (req, res) => {
       b.category ?? existing.category,
       b.platform ?? existing.platform,
       b.type ?? existing.type,
+      b.brand !== undefined ? String(b.brand || '').trim() : (existing.brand || ''),
       b.scheduledDate ?? b.endDate ?? existing.scheduled_date,
       b.scheduledTime ?? existing.scheduled_time,
       b.startDate ?? existing.start_date,
@@ -3703,13 +3708,14 @@ app.post('/api/calendar-events', requireAuth, requirePermission('manage_events')
   const id = b.id || `ev-${Date.now()}`;
   const createdBy = b.createdBy || req.user.name;
 
+  const cleanBrand = String(b.brand || '').trim();
   await execute(
-    `INSERT INTO calendar_events (id, title, note, event_date, event_time, category, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [id, b.title.trim(), b.note || '', b.eventDate, b.eventTime || '10:00 AM', b.category || 'MEETING', createdBy]
+    `INSERT INTO calendar_events (id, title, note, event_date, event_time, category, brand, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, b.title.trim(), b.note || '', b.eventDate, b.eventTime || '10:00 AM', b.category || 'MEETING', cleanBrand, createdBy]
   );
 
-  await logAudit({ actor: req.user, action: 'EVENT_CREATED', entityType: 'EVENT', entityId: id, details: `${b.title} on ${b.eventDate}` });
+  await logAudit({ actor: req.user, action: 'EVENT_CREATED', entityType: 'EVENT', entityId: id, details: `${b.title}${cleanBrand ? ` [${cleanBrand}]` : ''} on ${b.eventDate}` });
   broadcastEvent('data_changed', { entity: 'calendarEvents' });
 
   const created = await queryOne('SELECT * FROM calendar_events WHERE id = ?', [id]);
@@ -3730,13 +3736,14 @@ app.patch('/api/calendar-events/:id', requireAuth, requirePermission('manage_eve
     return res.status(400).json({ error: 'Please provide a reason why this event could not be done.' });
   }
   await execute(
-    `UPDATE calendar_events SET title = ?, note = ?, event_date = ?, event_time = ?, category = ?, status = ?, decline_reason = ? WHERE id = ?`,
+    `UPDATE calendar_events SET title = ?, note = ?, event_date = ?, event_time = ?, category = ?, brand = ?, status = ?, decline_reason = ? WHERE id = ?`,
     [
       b.title ?? existing.title,
       b.note ?? existing.note,
       b.eventDate ?? existing.event_date,
       b.eventTime ?? existing.event_time,
       b.category ?? existing.category,
+      b.brand !== undefined ? String(b.brand || '').trim() : (existing.brand || ''),
       nextStatus,
       nextReason,
       id

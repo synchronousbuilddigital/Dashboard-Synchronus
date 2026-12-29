@@ -366,7 +366,8 @@ export default function CalendarEventsView({
       const matchesSearch = !q ||
         ev.title.toLowerCase().includes(q) ||
         ev.note.toLowerCase().includes(q) ||
-        ev.category.toLowerCase().includes(q);
+        ev.category.toLowerCase().includes(q) ||
+        String(ev.brand || '').toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
 
@@ -433,6 +434,11 @@ export default function CalendarEventsView({
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20 shrink-0">
                         {ev.category}
                       </span>
+                      {ev.brand && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/25 shrink-0">
+                          {ev.brand}
+                        </span>
+                      )}
                       <span className="font-extrabold text-sm truncate">{ev.title}</span>
                       {ev.status === 'COMPLETED' && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">

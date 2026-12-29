@@ -3,7 +3,7 @@ import { useTheme } from '../context/ThemeContext';
 import { X, Calendar, Clock } from 'lucide-react';
 import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
-export default function AddEventModal({ isOpen, onClose, onSaveEvent, editEvent = null, defaultDate = null }) {
+export default function AddEventModal({ isOpen, onClose, onSaveEvent, editEvent = null, defaultDate = null, brands = [] }) {
   const { themeMode, isDark } = useTheme();
   const isEmber = themeMode === 'ember';
 
@@ -14,7 +14,8 @@ export default function AddEventModal({ isOpen, onClose, onSaveEvent, editEvent 
     note: '',
     eventDate: defaultDate || getTodayIso(),
     eventTime: '11:00 AM',
-    category: 'MEETING'
+    category: 'MEETING',
+    brand: ''
   });
 
   useEffect(() => {
@@ -24,7 +25,8 @@ export default function AddEventModal({ isOpen, onClose, onSaveEvent, editEvent 
         note: editEvent.note || '',
         eventDate: editEvent.eventDate || getTodayIso(),
         eventTime: editEvent.eventTime || '11:00 AM',
-        category: editEvent.category || 'MEETING'
+        category: editEvent.category || 'MEETING',
+        brand: editEvent.brand || ''
       });
     } else {
       setForm({
@@ -32,7 +34,8 @@ export default function AddEventModal({ isOpen, onClose, onSaveEvent, editEvent 
         note: '',
         eventDate: defaultDate || getTodayIso(),
         eventTime: '11:00 AM',
-        category: 'MEETING'
+        category: 'MEETING',
+        brand: ''
       });
     }
   }, [editEvent, defaultDate, isOpen]);
@@ -135,6 +138,25 @@ export default function AddEventModal({ isOpen, onClose, onSaveEvent, editEvent 
                 <option value="COMPANY">COMPANY</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px] font-bold">
+              Brand <span className="text-zinc-500 font-normal normal-case">(optional — leave blank for internal / general event)</span>
+            </label>
+            <select
+              value={form.brand}
+              onChange={(e) => setForm({ ...form, brand: e.target.value })}
+              className={inputClass}
+            >
+              <option value="">None (Internal / General Event)</option>
+              {brands.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+              {form.brand && !brands.includes(form.brand) && (
+                <option value={form.brand}>{form.brand}</option>
+              )}
+            </select>
           </div>
 
           <div>

@@ -97,12 +97,28 @@ export default function BrandSyncView({
   );
 
   const getCompanyWork = (proj) => {
-    const linkedTasks = tasks.filter((t) => matchesCompany(proj.name, t.title) || matchesCompany(proj.name, t.adminNotes));
+    const linkedTasks = tasks.filter((t) => {
+      if (t.brand && String(t.brand).trim()) {
+        return (
+          String(t.brand).trim().toLowerCase() === String(proj.name || '').trim().toLowerCase() ||
+          matchesCompany(proj.name, t.brand)
+        );
+      }
+      return matchesCompany(proj.name, t.title) || matchesCompany(proj.name, t.adminNotes);
+    });
     const completedTasks = linkedTasks.filter((t) => t.column === 'COMPLETE');
     const linkedPosts = posts.filter((p) => matchesCompany(proj.name, p.company) || matchesCompany(proj.name, p.title));
     const linkedReels = reels.filter((r) => matchesCompany(proj.name, r.title) || matchesCompany(proj.name, r.description));
     const linkedAds = adCampaigns.filter((a) => matchesCompany(proj.name, a.clientName) || matchesCompany(proj.name, a.campaignName));
-    const linkedEvents = calendarEvents.filter((ev) => matchesCompany(proj.name, ev.title) || matchesCompany(proj.name, ev.note));
+    const linkedEvents = calendarEvents.filter((ev) => {
+      if (ev.brand && String(ev.brand).trim()) {
+        return (
+          String(ev.brand).trim().toLowerCase() === String(proj.name || '').trim().toLowerCase() ||
+          matchesCompany(proj.name, ev.brand)
+        );
+      }
+      return matchesCompany(proj.name, ev.title) || matchesCompany(proj.name, ev.note);
+    });
     const adSpend = linkedAds.reduce((s, a) => s + Number(a.spend || 0), 0);
     const adConversions = linkedAds.reduce((s, a) => s + Number(a.conversions || 0), 0);
     const adClicks = linkedAds.reduce((s, a) => s + Number(a.clicks || 0), 0);
