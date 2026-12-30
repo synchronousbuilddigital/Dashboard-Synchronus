@@ -165,7 +165,7 @@ export default function MeetingsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
           <button
             type="button"
             onClick={() => handleOpenCreate('scheduled')}

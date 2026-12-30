@@ -1,3 +1,4 @@
+import usePhoneViewport from '../usePhoneViewport';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
@@ -10,9 +11,56 @@ import {
   ArrowLeft,
   Loader2,
   MessageSquare,
-  CheckCheck
+  CheckCheck,
+  ImagePlus
 } from 'lucide-react';
 import { api } from '../api/client';
+
+function formatBytes(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/**
+ * Converts any uploaded/pasted image to a compact WebP data URL right in the browser.
+ * Resizes images wider/taller than maxDim to keep DB storage minimal.
+ */
+function convertImageToWebP(file, maxDim = 1280, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/webp', quality);
+        const b64 = dataUrl.split(',')[1] || '';
+        const webpSize = Math.round((b64.length * 3) / 4);
+        resolve({
+          dataUrl,
+          originalSize: file.size || 0,
+          webpSize,
+          width,
+          height
+        });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function formatShortTime(iso) {
   if (!iso) return '';
@@ -63,12 +111,16 @@ function formatDateDivider(iso) {
 }
 
 export default function TeamChatView({ isDark = true, currentUser, members = [] }) {
+  const isPhone = usePhoneViewport();
   const [users, setUsers] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [search, setSearch] = useState('');
   const [composer, setComposer] = useState('');
+  const [pendingImage, setPendingImage] = useState(null);
+  const [convertingImg, setConvertingImg] = useState(false);
+  const [lightboxUrl, setLightboxUrl] = useState('');
   const [loadingList, setLoadingList] = useState(true);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [sending, setSending] = useState(false);
@@ -82,6 +134,40 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
   const [mobileShowThread, setMobileShowThread] = useState(false);
 
   const threadEndRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const handleImageFile = async (file) => {
+    if (!file || !file.type?.startsWith('image/')) {
+      setErrorMsg('Please select a valid image file.');
+      return;
+    }
+    setConvertingImg(true);
+    try {
+      const converted = await convertImageToWebP(file);
+      setPendingImage(converted);
+      setErrorMsg('');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to convert image to WebP.');
+    } finally {
+      setConvertingImg(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleComposerPaste = (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type?.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          handleImageFile(file);
+          return;
+        }
+      }
+    }
+  };
 
   const loadConversations = useCallback(async (silent = false) => {
     if (!silent) setLoadingList(true);
@@ -161,8 +247,9 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
 
   // Auto-scroll to newest message
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, activeConvId]);
+    const history = threadEndRef.current?.parentElement;
+    history?.scrollTo({ top: history.scrollHeight, behavior: 'smooth' });
+  }, [messages.length, activeConvId, mobileShowThread]);
 
   // Live SSE updates when anyone sends a message
   useEffect(() => {
@@ -231,9 +318,12 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
   const handleSend = async (e) => {
     e?.preventDefault();
     const text = composer.trim();
-    if (!text || !activeConvId || sending) return;
+    const imgUrl = pendingImage?.dataUrl || '';
+    if ((!text && !imgUrl) || !activeConvId || sending || convertingImg) return;
     setSending(true);
     setComposer('');
+    const prevPending = pendingImage;
+    setPendingImage(null);
     const optimisticId = `tmp-${Date.now()}`;
     const optimistic = {
       id: optimisticId,
@@ -243,6 +333,7 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
       senderAvatar: currentUser?.avatar || String(currentUser?.name || 'M').charAt(0).toUpperCase(),
       senderAvatarBg: currentUser?.avatarBg || 'bg-indigo-600',
       body: text,
+      imageUrl: imgUrl,
       readBy: [currentUser?.id],
       createdAt: new Date().toISOString(),
       pending: true
@@ -252,18 +343,19 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
       prev
         .map((c) =>
           c.id === activeConvId
-            ? { ...c, lastMessageText: text, lastMessageAt: optimistic.createdAt }
+            ? { ...c, lastMessageText: text || '📷 Photo (WebP)', lastMessageAt: optimistic.createdAt }
             : c
         )
         .sort((a, b) => String(b.lastMessageAt || '').localeCompare(String(a.lastMessageAt || '')))
     );
 
     try {
-      const saved = await api.sendChatMessage(activeConvId, text);
+      const saved = await api.sendChatMessage(activeConvId, text, imgUrl);
       setMessages((prev) => prev.map((m) => (m.id === optimisticId ? saved : m)));
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       setComposer(text);
+      setPendingImage(prevPending);
       setErrorMsg(err?.message || 'Failed to send message.');
     } finally {
       setSending(false);
@@ -338,8 +430,8 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="chat-screen space-y-4" data-thread={mobileShowThread && !!activeConv} data-creating={showNewChat}>
+      <div className="chat-toolbar flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
             <MessageSquare className="w-7 h-7 text-indigo-500" />
@@ -457,7 +549,7 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
       )}
 
       {/* Outlook / Teams Split-Pane Chat Shell */}
-      <div className={`rounded-3xl border overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100vh-235px)] min-h-[520px] ${surface}`}>
+      <div className={`chat-panels rounded-3xl border overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-230px)] md:h-[calc(100vh-235px)] min-h-[420px] md:min-h-[520px] ${surface}`}>
         {/* Left Conversation List */}
         <div className={`md:col-span-4 lg:col-span-3 border-r flex flex-col ${divider} ${mobileShowThread ? 'hidden md:flex' : 'flex'}`}>
           <div className={`p-3 border-b ${divider}`}>
@@ -629,7 +721,21 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
                                   : 'bg-zinc-100 text-zinc-900 rounded-bl-md'
                               } ${msg.pending ? 'opacity-70' : ''}`}
                             >
-                              {msg.body}
+                              {msg.imageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxUrl(msg.imageUrl)}
+                                  className="block rounded-xl overflow-hidden mb-1.5 last:mb-0 hover:opacity-95 transition"
+                                  title="Click to view full size"
+                                >
+                                  <img
+                                    src={msg.imageUrl}
+                                    alt="Shared image"
+                                    className="max-w-[260px] sm:max-w-[320px] max-h-[260px] object-cover rounded-xl"
+                                  />
+                                </button>
+                              )}
+                              {msg.body && <div>{msg.body}</div>}
                             </div>
                             <span className={`text-[9px] mt-0.5 px-1 inline-flex items-center gap-1 ${muted}`}>
                               {formatShortTime(msg.createdAt)}
@@ -644,19 +750,81 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
                 <div ref={threadEndRef} />
               </div>
 
+              {/* Pending WebP Image Preview */}
+              {(pendingImage || convertingImg) && (
+                <div className={`px-4 py-2.5 border-t flex items-center gap-3 ${divider}`}>
+                  {convertingImg ? (
+                    <div className={`flex items-center gap-2 text-xs ${muted}`}>
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                      <span>Converting image to WebP...</span>
+                    </div>
+                  ) : pendingImage && (
+                    <>
+                      <img
+                        src={pendingImage.dataUrl}
+                        alt="Preview"
+                        className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-emerald-400">
+                          Ready as WebP • {formatBytes(pendingImage.webpSize)}
+                        </div>
+                        <div className={`text-[10px] ${muted}`}>
+                          {pendingImage.width}×{pendingImage.height}px
+                          {pendingImage.originalSize > pendingImage.webpSize
+                            ? ` • saved ${Math.round((1 - pendingImage.webpSize / pendingImage.originalSize) * 100)}% (was ${formatBytes(pendingImage.originalSize)})`
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPendingImage(null)}
+                        className="p-1.5 rounded-full hover:bg-white/10 text-zinc-400 hover:text-rose-400"
+                        title="Remove image"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* Composer */}
               <form onSubmit={handleSend} className={`p-3 border-t flex items-end gap-2 ${divider}`}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleImageFile(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={convertingImg}
+                  className={`w-10 h-10 rounded-full border flex items-center justify-center shrink-0 transition ${
+                    isDark
+                      ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.1] hover:text-indigo-300'
+                      : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                  }`}
+                  title="Attach image (auto-converts to compact WebP)"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                </button>
                 <textarea
                   rows={1}
                   value={composer}
                   onChange={(e) => setComposer(e.target.value)}
+                  onPaste={handleComposerPaste}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
                       handleSend(e);
                     }
                   }}
-                  placeholder={`Message ${activeConv.displayName}... (Enter to send, Shift+Enter for new line)`}
+                  aria-label={`Message ${activeConv.displayName}`}
+                  placeholder={isPhone ? 'Write a message…' : `Message ${activeConv.displayName}... (Enter to send, paste screenshot)`}
+                  title="Enter to send, Shift+Enter for a new line"
                   className={`flex-1 resize-none rounded-2xl border px-4 py-2.5 text-xs outline-none max-h-32 ${
                     isDark
                       ? 'bg-white/[0.04] border-white/10 text-white placeholder-white/40 focus:border-indigo-500'
@@ -665,7 +833,7 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
                 />
                 <button
                   type="submit"
-                  disabled={!composer.trim() || sending}
+                  disabled={(!composer.trim() && !pendingImage) || sending || convertingImg}
                   className="w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shrink-0 disabled:opacity-40 shadow-md"
                   title="Send message"
                 >
@@ -676,6 +844,28 @@ export default function TeamChatView({ isDark = true, currentUser, members = [] 
           )}
         </div>
       </div>
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxUrl && (
+        <div
+          onClick={() => setLightboxUrl('')}
+          className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl('')}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Full size"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-2xl shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 }

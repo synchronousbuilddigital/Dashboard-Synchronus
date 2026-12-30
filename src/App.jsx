@@ -416,8 +416,10 @@ export default function App() {
     setPosts(prev => [postData, ...prev]);
     if (backendOnline) {
       try {
-        await api.addPost(postData);
-        await loadFromBackend();
+        const created = await api.addPost(postData);
+        if (created && created.id) {
+          setPosts(prev => prev.map(p => (p.id === postData.id ? created : p)));
+        }
       } catch (err) {
         console.error(err);
       }
@@ -428,8 +430,10 @@ export default function App() {
     setPosts(prev => prev.map(p => (p.id === postId ? { ...p, ...updates } : p)));
     if (backendOnline) {
       try {
-        await api.updatePost(postId, updates);
-        await loadFromBackend();
+        const updated = await api.updatePost(postId, updates);
+        if (updated && updated.id) {
+          setPosts(prev => prev.map(p => (p.id === postId ? updated : p)));
+        }
       } catch (err) {
         console.error(err);
       }
@@ -441,7 +445,6 @@ export default function App() {
     if (backendOnline) {
       try {
         await api.deletePost(postId);
-        await loadFromBackend();
       } catch (err) {
         console.error(err);
       }
@@ -475,8 +478,10 @@ export default function App() {
     setContentMaster(prev => [itemData, ...prev]);
     if (backendOnline) {
       try {
-        await api.addContentMaster(itemData);
-        await loadFromBackend();
+        const created = await api.addContentMaster(itemData);
+        if (created && created.id) {
+          setContentMaster(prev => prev.map(item => (item.id === itemData.id ? created : item)));
+        }
       } catch (err) {
         console.error(err);
       }
@@ -487,8 +492,10 @@ export default function App() {
     setContentMaster(prev => prev.map(item => (item.id === id ? { ...item, ...updates } : item)));
     if (backendOnline) {
       try {
-        await api.updateContentMaster(id, updates);
-        await loadFromBackend();
+        const updated = await api.updateContentMaster(id, updates);
+        if (updated && updated.id) {
+          setContentMaster(prev => prev.map(item => (item.id === id ? updated : item)));
+        }
       } catch (err) {
         console.error(err);
       }
@@ -500,7 +507,6 @@ export default function App() {
     if (backendOnline) {
       try {
         await api.deleteContentMaster(id);
-        await loadFromBackend();
       } catch (err) {
         console.error(err);
       }

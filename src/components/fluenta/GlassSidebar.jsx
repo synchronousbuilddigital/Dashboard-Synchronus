@@ -29,7 +29,24 @@ export default function GlassSidebar({
   mobileOpen = false,
   onCloseMobile
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [desktopExpanded, setExpanded] = useState(true);
+  const expanded = mobileOpen || desktopExpanded;
+  const dialogRef = useRef(null);
+  React.useLayoutEffect(() => {
+    if (!mobileOpen) return;
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const dismissOnDesktop = () => { if (desktop.matches) onCloseMobile(); };
+    desktop.addEventListener('change', dismissOnDesktop);
+    return () => desktop.removeEventListener('change', dismissOnDesktop);
+  }, [mobileOpen, onCloseMobile]);
+
   const [adsSubOpen, setAdsSubOpen] = useState(true);
   const [companySubOpen, setCompanySubOpen] = useState(true);
   const [platformSubOpen, setPlatformSubOpen] = useState(true);
@@ -203,6 +220,7 @@ export default function GlassSidebar({
                         } else {
                           onSelectTab('Campaigns / Ads');
                         }
+                        if (mobileOpen) onCloseMobile();
                       }}
                       className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
                         isDark
@@ -246,6 +264,7 @@ export default function GlassSidebar({
                         } else {
                           onSelectTab('Campaigns / Ads');
                         }
+                        if (mobileOpen) onCloseMobile();
                       }}
                       className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
                         isDark
@@ -266,37 +285,10 @@ export default function GlassSidebar({
     );
   };
 
-  return (
-    <>
-      {/* Mobile Backdrop */}
-      {mobileOpen && (
-        <div
-          onClick={onCloseMobile}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden animate-in fade-in-50"
-        />
-      )}
-
-      <aside className={`h-full shrink-0 transition-all duration-300 ease-out select-none ${
-        mobileOpen
-          ? 'fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] p-3 block'
-          : 'hidden md:block relative'
-      } ${
-        !mobileOpen && (expanded ? 'w-[260px]' : 'w-[68px]')
-      }`}>
-        {/* Mobile Close Button */}
-        {mobileOpen && onCloseMobile && (
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="Close navigation menu"
-            className="md:hidden absolute right-5 top-5 z-40 w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-
+  const sidebar = (
+      <aside className={mobileOpen ? 'phone-menu' : `hidden md:block relative h-full shrink-0 transition-all duration-300 ease-out select-none ${expanded ? 'w-[260px]' : 'w-[68px]'}`}>
         {/* Subtle Ambient Glass Glow behind Sidebar (hidden in calm Paper Planner / Notes modes) */}
-        {!isPaper && !isNotes && !isDark && (
+        {!mobileOpen && !isPaper && !isNotes && !isDark && (
           <div className="pointer-events-none absolute -inset-1 rounded-[34px] bg-gradient-to-b from-indigo-500/15 via-slate-500/5 to-transparent blur-xl opacity-60" />
         )}
 
@@ -326,10 +318,10 @@ export default function GlassSidebar({
         {/* TOP SECTION: Brand + Search + Navigation Groups */}
         <div className="space-y-3.5">
           {/* Brand Header */}
-          <div className={`flex items-center ${expanded ? 'justify-center px-2 pt-1 pb-1' : 'justify-center pt-1'}`}>
+          <div className={`menu-brand flex items-center ${expanded ? 'justify-center px-2 pt-1 pb-1' : 'justify-center pt-1'}`}>
             {expanded ? (
               <img
-                src={isDark ? '/synchronous-logo-dark-v2.png' : '/synchronous-logo-light.png?v=2'}
+                src={isDark || isNotes ? '/synchronous-logo-dark-v2.png' : '/synchronous-logo-light.png?v=2'}
                 alt="Synchronous Build Digital Private Limited"
                 className="w-full max-w-[180px] h-auto object-contain select-none"
               />
@@ -369,7 +361,7 @@ export default function GlassSidebar({
                   <X className="w-3 h-3" />
                 </button>
               ) : (
-                <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold ${
+                <span className={`menu-shortcut px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold ${
                   isDark || isNotes ? 'bg-white/10 text-zinc-300' : 'bg-black/10 text-zinc-600'
                 }`}>
                   ⌘K
@@ -460,7 +452,7 @@ export default function GlassSidebar({
           {/* User Profile Pill */}
           <button
             type="button"
-            onClick={onOpenUserMenu}
+            onClick={() => { if (mobileOpen) onCloseMobile(); onOpenUserMenu(); }}
             title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Account'}
             className={`w-full flex items-center ${
               expanded ? 'gap-2.5 px-2.5 py-2 rounded-2xl' : 'justify-center py-1 rounded-full'
@@ -492,6 +484,22 @@ export default function GlassSidebar({
         </div>
       </div>
     </aside>
-    </>
+  );
+
+  if (!mobileOpen) return sidebar;
+  return (
+    <dialog ref={dialogRef} className="phone-menu-dialog" aria-labelledby="phone-menu-title"
+      onCancel={(event) => { event.preventDefault(); onCloseMobile(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onCloseMobile(); }}>
+      <div className="phone-menu-drawer">
+        <div className="phone-menu-heading">
+          <h2 id="phone-menu-title" className="sr-only">Workspace navigation</h2>
+          <img src={isDark ? '/synchronous-logo-dark-v2.png' : '/synchronous-logo-light.png?v=2'}
+            alt="Synchronous" className="w-32 h-auto object-contain" />
+          <button type="button" onClick={onCloseMobile} aria-label="Close navigation menu"><X size={20} /></button>
+        </div>
+        {sidebar}
+      </div>
+    </dialog>
   );
 }

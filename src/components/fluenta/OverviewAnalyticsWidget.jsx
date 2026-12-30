@@ -131,7 +131,11 @@ export default function OverviewAnalyticsWidget({
           </p>
         </div>
 
-        <div className={`flex flex-wrap items-center p-1 rounded-full border gap-1 ${subSurface}`}>
+        <select aria-label="Analytics view" className={`phone-picker hidden ${subSurface}`}
+          value={view} onChange={(event) => { setView(event.target.value); setHoveredIdx(null); }}>
+          {options.map(opt => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+        </select>
+        <div className={`analytics-tabs flex flex-wrap items-center p-1 rounded-full border gap-1 ${subSurface}`}>
           {options.map((opt) => {
             const Icon = opt.icon;
             return (

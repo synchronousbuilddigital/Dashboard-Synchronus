@@ -470,6 +470,7 @@ export async function initDatabase() {
       sender_id TEXT NOT NULL,
       sender_name TEXT NOT NULL,
       body TEXT NOT NULL,
+      image_url TEXT DEFAULT '',
       read_by_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`,
@@ -495,6 +496,7 @@ export async function initDatabase() {
     `ALTER TABLE tasks ADD COLUMN assignees_json TEXT DEFAULT '[]'`,
     `ALTER TABLE tasks ADD COLUMN due_reminder_sent_at TEXT DEFAULT ''`,
     `ALTER TABLE tasks ADD COLUMN brand TEXT DEFAULT ''`,
+    `ALTER TABLE chat_messages ADD COLUMN image_url TEXT DEFAULT ''`,
     `ALTER TABLE clients ADD COLUMN contact_name TEXT DEFAULT ''`,
     `ALTER TABLE clients ADD COLUMN contact_email TEXT DEFAULT ''`,
     `ALTER TABLE clients ADD COLUMN contact_phone TEXT DEFAULT ''`,

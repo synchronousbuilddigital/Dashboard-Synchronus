@@ -3201,6 +3201,7 @@ function formatChatMessage(msg, usersById) {
     senderAvatar: sender?.avatar || String(msg.sender_name || 'U').charAt(0).toUpperCase(),
     senderAvatarBg: sender?.avatar_bg || 'bg-indigo-600',
     body: msg.body || '',
+    imageUrl: msg.image_url || '',
     readBy: parseJsonIdArray(msg.read_by_json),
     createdAt: msg.created_at || ''
   };
@@ -3331,17 +3332,22 @@ app.post('/api/chat/conversations/:id/messages', requireAuth, async (req, res) =
   }
 
   const body = String(req.body?.body || '').trim();
-  if (!body) return res.status(400).json({ error: 'Message cannot be empty.' });
+  const imageUrlRaw = String(req.body?.imageUrl || '').trim();
+  const imageUrl = imageUrlRaw.startsWith('data:image/') || /^https?:\/\//i.test(imageUrlRaw) ? imageUrlRaw : '';
+  if (!body && !imageUrl) return res.status(400).json({ error: 'Message or image is required.' });
+  if (imageUrl.length > 1_800_000) return res.status(413).json({ error: 'Image is too large after compression.' });
 
   const msgId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const nowIso = new Date().toISOString();
   await execute(
-    `INSERT INTO chat_messages (id, conversation_id, sender_id, sender_name, body, read_by_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [msgId, id, req.user.id, req.user.name, body, JSON.stringify([req.user.id]), nowIso]
+    `INSERT INTO chat_messages (id, conversation_id, sender_id, sender_name, body, image_url, read_by_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [msgId, id, req.user.id, req.user.name, body, imageUrl, JSON.stringify([req.user.id]), nowIso]
   );
 
-  const preview = body.length > 90 ? `${body.slice(0, 90)}...` : body;
+  const preview = body
+    ? (body.length > 90 ? `${body.slice(0, 90)}...` : body)
+    : '📷 Photo (WebP)';
   await execute(
     `UPDATE chat_conversations SET last_message_text = ?, last_message_at = ?, updated_at = ? WHERE id = ?`,
     [preview, nowIso, nowIso, id]

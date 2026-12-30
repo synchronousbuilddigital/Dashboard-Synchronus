@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -19,6 +20,26 @@ import {
   XCircle,
   RotateCcw
 } from 'lucide-react';
+import SlidingTabs from './SlidingTabs';
+
+function localDay(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function CalendarClock({ compact = false, onDayChange }) {
+  const [now, setNow] = useState(() => new Date());
+  const day = localDay(now);
+  useEffect(() => { onDayChange(day); }, [day, onDayChange]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const length = compact ? 'short' : 'long';
+  const date = now.toLocaleDateString('en-US', { weekday: length, month: length, day: 'numeric', year: 'numeric' });
+  return <>{date} • {compact ? now.toLocaleTimeString() : <strong className="font-mono">{now.toLocaleTimeString()}</strong>}</>;
+}
+
+const calendarFilters = ['ALL', 'EVENTS', 'TASKS', 'ADS', 'POSTS', 'TIME OFF', 'PROJECTS'];
 
 // Normalize various date strings (YYYY-MM-DD, DD-MM-YYYY, M/D/YYYY, "18 Aug 2026") to YYYY-MM-DD
 function normalizeToIso(raw) {
@@ -94,19 +115,7 @@ export default function CalendarEventsView({
     setDeclineError('');
   };
 
-  // Real live clock & real present date
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const todayIso = useMemo(() => {
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }, [now]);
+  const [todayIso, setTodayIso] = useState(() => localDay(new Date()));
 
   const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
   const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
@@ -379,24 +388,25 @@ export default function CalendarEventsView({
             <p className="text-xs text-zinc-400 mt-1 flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 text-emerald-500" />
               <span>
-                Live Time: {now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} • {now.toLocaleTimeString()}
+                Live Time: <CalendarClock compact onDayChange={setTodayIso} />
               </span>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${pillSurface}`}>
-              {eventCategories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setEventCatFilter(cat)}
-                  className={`px-3 py-1 rounded-full text-xs transition-all whitespace-nowrap ${
-                    eventCatFilter === cat ? activePillClass : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            <div className="max-w-full overflow-x-auto no-scrollbar">
+              <SlidingTabs
+                isDark={darkSurface}
+                size="sm"
+                activeId={eventCatFilter}
+                onChange={setEventCatFilter}
+                pillClassName={isEmber ? 'bg-[#ff5722]' : (darkSurface ? 'bg-indigo-600' : 'bg-zinc-900')}
+                tabs={eventCategories.map((cat) => ({
+                  id: cat,
+                  label: cat,
+                  activeTextClass: 'text-white'
+                }))}
+              />
             </div>
 
             <button
@@ -428,9 +438,9 @@ export default function CalendarEventsView({
                   <button
                     type="button"
                     onClick={() => setExpandedItemId(isOpen ? null : ev.id)}
-                    className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                    className="w-full px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-start sm:items-center gap-2 sm:gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20 shrink-0">
                         {ev.category}
                       </span>
@@ -439,7 +449,7 @@ export default function CalendarEventsView({
                           {ev.brand}
                         </span>
                       )}
-                      <span className="font-extrabold text-sm truncate">{ev.title}</span>
+                      <span className="font-extrabold text-sm w-full sm:w-auto sm:truncate">{ev.title}</span>
                       {ev.status === 'COMPLETED' && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
                           DONE ✓
@@ -614,25 +624,30 @@ export default function CalendarEventsView({
           <p className="text-xs text-zinc-400 mt-1 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>
-              {now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} • <strong className="font-mono">{now.toLocaleTimeString()}</strong>
+              <CalendarClock onDayChange={setTodayIso} />
             </span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Unified Filter Bar (ALL, EVENTS, TASKS, ADS, POSTS, TIME OFF, PROJECTS) */}
-          <div className={`flex items-center p-1 rounded-full border overflow-x-auto max-w-full ${pillSurface}`}>
-            {['ALL', 'EVENTS', 'TASKS', 'ADS', 'POSTS', 'TIME OFF', 'PROJECTS'].map((f) => (
-              <button
-                key={f}
-                onClick={() => setCalFilter(f)}
-                className={`px-3 py-1 rounded-full text-[11px] transition-all whitespace-nowrap ${
-                  calFilter === f ? activePillClass : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {f === 'ALL' ? 'Everything' : f}
-              </button>
-            ))}
+        <div className="calendar-actions flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+          {/* Unified Filter Bar with Shared Sliding Pill */}
+          <select aria-label="Calendar filter" value={calFilter} onChange={(event) => setCalFilter(event.target.value)}
+            className={`phone-picker hidden ${cardSurface}`}>
+            {calendarFilters.map(filter => <option key={filter} value={filter}>{filter === 'ALL' ? 'Everything' : filter.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</option>)}
+          </select>
+          <div className="hidden md:block w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar pb-0.5">
+            <SlidingTabs
+              isDark={darkSurface}
+              size="sm"
+              activeId={calFilter}
+              onChange={setCalFilter}
+              pillClassName={isEmber ? 'bg-[#ff5722]' : (darkSurface ? 'bg-indigo-600' : 'bg-zinc-900')}
+              tabs={calendarFilters.map((f) => ({
+                id: f,
+                label: f === 'ALL' ? 'Everything' : f,
+                activeTextClass: 'text-white'
+              }))}
+            />
           </div>
 
           <button
@@ -646,10 +661,10 @@ export default function CalendarEventsView({
       </div>
 
       {/* Main 12-Col Grid: Month Calendar (8 cols) + Selected Day Agenda (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
         {/* Left: Month Calendar Grid */}
-        <div className={`lg:col-span-8 p-6 rounded-3xl border shadow-xl ${cardSurface}`}>
-          <div className="flex items-center justify-between mb-5">
+        <div className={`lg:col-span-8 p-3.5 sm:p-6 rounded-3xl border shadow-xl ${cardSurface}`}>
+          <div className="flex items-center justify-between mb-3 sm:mb-5">
             <div className="flex items-center gap-3">
               <h2 className="text-lg font-extrabold">{monthName}</h2>
               <button
@@ -664,7 +679,7 @@ export default function CalendarEventsView({
 
             <div className="flex items-center gap-2">
               <button
-                onClick={handlePrevMonth}
+                aria-label="Previous month" onClick={handlePrevMonth}
                 className={`w-8 h-8 rounded-full border flex items-center justify-center ${
                   darkSurface ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'
                 }`}
@@ -672,7 +687,7 @@ export default function CalendarEventsView({
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
-                onClick={handleNextMonth}
+                aria-label="Next month" onClick={handleNextMonth}
                 className={`w-8 h-8 rounded-full border flex items-center justify-center ${
                   darkSurface ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'
                 }`}
@@ -683,19 +698,20 @@ export default function CalendarEventsView({
           </div>
 
           {/* Weekday Headers */}
-          <div className="grid grid-cols-7 gap-2 mb-2 text-center">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5 sm:mb-2 text-center">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-              <div key={d} className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 py-1">
-                {d}
+              <div key={d} className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-400 py-1">
+                <span className="sm:hidden">{d.slice(0, 1)}</span>
+                <span className="hidden sm:inline">{d}</span>
               </div>
             ))}
           </div>
 
           {/* Days Grid */}
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {monthGrid.map((cell, idx) => {
               if (!cell) {
-                return <div key={`empty_${idx}`} className="min-h-[88px] rounded-2xl opacity-20" />;
+                return <div key={`empty_${idx}`} className="min-h-[40px] sm:min-h-[88px] rounded-xl sm:rounded-2xl opacity-20" />;
               }
 
               const dayItems = filteredItems.filter((i) => i.date === cell.iso);
@@ -703,22 +719,34 @@ export default function CalendarEventsView({
               const isSelected = cell.iso === selectedDate;
 
               return (
-                <div
+                <motion.div
                   key={cell.iso}
+                  whileTap={{ scale: 0.94 }}
                   onClick={() => {
                     setSelectedDate(cell.iso);
                     setExpandedItemId(null);
                   }}
-                  className={`min-h-[92px] p-2 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+                  className={`relative min-h-[42px] sm:min-h-[92px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border cursor-pointer transition-colors flex flex-col justify-between ${
                     isSelected
-                      ? (isEmber ? 'border-[#ff5722] bg-[#ff5722]/10' : 'border-indigo-500 bg-indigo-500/10')
+                      ? 'border-transparent'
                       : darkSurface
                         ? 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05]'
                         : 'border-zinc-100 bg-zinc-50/70 hover:bg-zinc-100/80'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                  {isSelected && (
+                    <motion.div
+                      layoutId="cal-day-selection"
+                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                      className={`absolute inset-0 rounded-xl sm:rounded-2xl border-2 pointer-events-none ${
+                        isEmber
+                          ? 'border-[#ff5722] bg-[#ff5722]/12 shadow-[0_0_20px_rgba(255,87,34,0.22)]'
+                          : 'border-indigo-500 bg-indigo-500/12 shadow-[0_0_22px_rgba(99,102,241,0.25)]'
+                      }`}
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center justify-between">
+                    <span className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-bold ${
                       isToday
                         ? (isEmber ? 'bg-[#ff5722] text-white' : 'bg-indigo-600 text-white')
                         : ''
@@ -726,13 +754,23 @@ export default function CalendarEventsView({
                       {cell.day}
                     </span>
                     {dayItems.length > 0 && (
-                      <span className="text-[9px] font-mono font-bold text-zinc-400">
+                      <span className="hidden sm:inline text-[9px] font-mono font-bold text-zinc-400">
                         {dayItems.length}
                       </span>
                     )}
                   </div>
 
-                  <div className="space-y-1 mt-1.5 overflow-hidden">
+                  {/* Mobile: crisp colored dots (iOS Calendar style) */}
+                  {dayItems.length > 0 && (
+                    <div className="relative z-10 flex sm:hidden items-center justify-center gap-0.5 mt-1 flex-wrap">
+                      {dayItems.slice(0, 4).map((item) => (
+                        <span key={item.id} className={`w-1.5 h-1.5 rounded-full ${item.dot}`} />
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Desktop: event titles */}
+                  <div className="relative z-10 hidden sm:block space-y-1 mt-1.5 overflow-hidden">
                     {dayItems.slice(0, 2).map((item) => (
                       <div
                         key={item.id}
@@ -748,21 +786,21 @@ export default function CalendarEventsView({
                       </div>
                     )}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
         </div>
 
         {/* Right: Selected Day Agenda with per-event dropdowns */}
-        <div className={`lg:col-span-4 p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${cardSurface}`}>
+        <div className={`spotlight-card lg:col-span-4 p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${cardSurface}`}>
           <div>
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-zinc-100 dark:border-white/5">
               <div>
                 <h2 className="text-base font-extrabold">
                   {selectedDate === todayIso ? 'Today’s Schedule' : 'Day Agenda'}
                 </h2>
-                <p className="text-xs text-zinc-400 font-mono mt-0.5">{selectedDate}</p>
+                <p className="text-xs text-zinc-400 font-mono mt-0.5 tabular-nums">{selectedDate}</p>
               </div>
               <button
                 onClick={() => onOpenEventModal(null, selectedDate)}
@@ -773,6 +811,14 @@ export default function CalendarEventsView({
               </button>
             </div>
 
+            <AnimatePresence mode="wait">
+            <motion.div
+              key={selectedDate}
+              initial={{ opacity: 0, x: 20, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: -16, scale: 0.985 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.7 }}
+            >
             {selectedDayItems.length === 0 ? (
               <div className="py-12 text-center space-y-2">
                 <CalendarIcon className="w-8 h-8 mx-auto text-zinc-500 opacity-50" />
@@ -812,8 +858,16 @@ export default function CalendarEventsView({
                         </div>
                       </button>
 
-                      {/* Expanded Event Dropdown Details */}
+                      {/* Spring Accordion Dropdown Details */}
+                      <AnimatePresence initial={false}>
                       {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          className="overflow-hidden"
+                        >
                         <div className="px-3.5 pb-3.5 pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-2">
                           <div className="text-[11px] text-zinc-400 font-medium pl-4">
                             {item.subtitle}
@@ -943,12 +997,16 @@ export default function CalendarEventsView({
                             </div>
                           )}
                         </div>
+                        </motion.div>
                       )}
+                      </AnimatePresence>
                     </div>
                   );
                 })}
               </div>
             )}
+            </motion.div>
+            </AnimatePresence>
           </div>
 
           <div className="pt-4 mt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between text-[11px] text-zinc-400">

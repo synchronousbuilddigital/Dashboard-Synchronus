@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { api } from '../api/client';
+import SlidingTabs from './SlidingTabs';
 
 const NOTE_COLORS = {
   slate: {
@@ -275,40 +276,32 @@ export default function NotepadView({ isDark = true, currentUser, members = [] }
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className={`inline-flex items-center p-1 rounded-full border text-xs ${
-            isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white border-zinc-200'
-          }`}>
-            {[
-              { id: 'all', label: `All (${counts.all})` },
-              { id: 'private', label: `Private (${counts.private})` },
-              { id: 'shared', label: `Shared (${counts.shared})` }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilterScope(tab.id)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
-                  filterScope === tab.id
-                    ? isDark ? 'bg-indigo-600 text-white' : 'bg-zinc-900 text-white'
-                    : muted
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
+          <div className="max-w-full overflow-x-auto no-scrollbar">
+            <SlidingTabs
+              isDark={isDark}
+              size="sm"
+              activeId={filterScope}
+              onChange={setFilterScope}
+              pillClassName={isDark ? 'bg-indigo-600' : 'bg-zinc-900'}
+              tabs={[
+                { id: 'all', label: 'All', badge: counts.all, activeTextClass: 'text-white' },
+                { id: 'private', label: 'Private', badge: counts.private, activeTextClass: 'text-white' },
+                { id: 'shared', label: 'Shared', badge: counts.shared, activeTextClass: 'text-white' }
+              ]}
+            />
           </div>
 
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs ${
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs w-full sm:w-auto ${
             isDark ? 'bg-white/[0.04] border-white/10 text-zinc-200' : 'bg-white border-zinc-200 text-zinc-800'
           }`}>
-            <Search className="w-3.5 h-3.5 text-zinc-400" />
+            <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search my notes..."
-              className="bg-transparent outline-none text-xs w-32 sm:w-44"
+              className="bg-transparent outline-none text-xs w-full sm:w-44"
             />
           </div>
 
@@ -457,9 +450,9 @@ export default function NotepadView({ isDark = true, currentUser, members = [] }
         </div>
       ) : (
         /* SPLIT PANE WRITER */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[520px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[420px] lg:min-h-[520px]">
           {/* Notes List */}
-          <div className={`lg:col-span-4 rounded-3xl border p-3 space-y-1.5 max-h-[600px] overflow-y-auto ${cardSurface}`}>
+          <div className={`lg:col-span-4 rounded-3xl border p-3 space-y-1.5 max-h-[260px] lg:max-h-[600px] overflow-y-auto ${cardSurface}`}>
             {filtered.map((n) => {
               const theme = NOTE_COLORS[n.color] || NOTE_COLORS.slate;
               const isSelected = activeNote?.id === n.id;

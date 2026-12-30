@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronLeft, Calendar, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronLeft, Calendar, Sparkles, CheckCircle2 } from 'lucide-react';
 
 const PROJECT_PALETTE = [
   { solid: '#6366f1', soft: 'rgba(99,102,241,0.18)', border: 'rgba(99,102,241,0.55)', text: '#a5b4fc', dot: '#818cf8' },
@@ -194,8 +194,8 @@ export default function DevTimelineView({
       milestone.status === 'todo'
         ? 'in_progress'
         : milestone.status === 'in_progress'
-        ? 'done'
-        : 'todo';
+          ? 'done'
+          : 'todo';
     const nextDone = nextStatus === 'done';
     const nextMilestones = (proj.milestones || []).map((m) => {
       const base = {
@@ -302,184 +302,178 @@ export default function DevTimelineView({
     <div className="space-y-6 select-none">
       {/* Standalone Top Toolbar Card */}
       <div className={`rounded-3xl border overflow-hidden shadow-lg ${cardBg}`}>
-      <div className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${hairline}`}>
-        <div className="flex items-center gap-3 flex-wrap">
-          <div>
-            <h2 className="text-base font-extrabold tracking-tight flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-indigo-400" />
-              <span>Timeline</span>
-            </h2>
-            <p className={`text-[11px] ${muted}`}>
-              {fmtShort(windowStart)} – {fmtShort(windowEnd)} · {rangeWeeks} weeks {canManage ? '· Drag bars to reschedule or resize edges' : ''}
-            </p>
+        <div className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${hairline}`}>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div>
+              <h2 className="text-base font-extrabold tracking-tight flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-indigo-400" />
+                <span>Timeline</span>
+              </h2>
+              <p className={`text-[11px] ${muted}`}>
+                {fmtShort(windowStart)} – {fmtShort(windowEnd)} · {rangeWeeks} weeks {canManage ? '· Drag bars to reschedule or resize edges' : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 ml-1">
+              <button
+                type="button"
+                onClick={() => setWindowStart((d) => addDays(d, -7))}
+                className={`p-1.5 rounded-lg border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
+                title="Previous week"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setWindowStart(addDays(getMonday(todayUtc), -7))}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setWindowStart((d) => addDays(d, 7))}
+                className={`p-1.5 rounded-lg border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
+                title="Next week"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 ml-1">
-            <button
-              type="button"
-              onClick={() => setWindowStart((d) => addDays(d, -7))}
-              className={`p-1.5 rounded-lg border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
-              title="Previous week"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setWindowStart(addDays(getMonday(todayUtc), -7))}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => setWindowStart((d) => addDays(d, 7))}
-              className={`p-1.5 rounded-lg border transition ${isDark ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'}`}
-              title="Next week"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* People Filter Pills */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setPersonFilter('ALL')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${personFilter === 'ALL'
+                    ? isDark
+                      ? 'bg-white text-zinc-950 border-white'
+                      : 'bg-zinc-900 text-white border-zinc-900'
+                    : isDark
+                      ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                      : 'bg-zinc-50 border-zinc-200 text-zinc-600'
+                  }`}
+              >
+                Everyone
+              </button>
+              {peoplePills.map((p) => {
+                const active = personFilter === p.name;
+                return (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => setPersonFilter(active ? 'ALL' : p.name)}
+                    className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${active
+                        ? isDark
+                          ? 'bg-white text-zinc-950 border-white'
+                          : 'bg-zinc-900 text-white border-zinc-900'
+                        : isDark
+                          ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                          : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                      }`}
+                  >
+                    <span
+                      className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0"
+                      style={{ backgroundColor: p.color }}
+                    >
+                      {p.initials}
+                    </span>
+                    <span className="truncate max-w-[90px]">{p.name.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Expand / Collapse All */}
+            {scheduledProjects.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const allCollapsed = scheduledProjects.every((p) => collapsedIds[p.id]);
+                  if (allCollapsed) setCollapsedIds({});
+                  else {
+                    const next = {};
+                    scheduledProjects.forEach((p) => { next[p.id] = true; });
+                    setCollapsedIds(next);
+                  }
+                }}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${isDark
+                    ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                    : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                  }`}
+              >
+                {scheduledProjects.every((p) => collapsedIds[p.id]) ? 'Expand All' : 'Collapse All'}
+              </button>
+            )}
+
+            {/* 2w / 6w Switch */}
+            <div className={`inline-flex p-0.5 rounded-full border ${isDark ? 'bg-white/[0.04] border-white/10' : 'bg-zinc-100 border-zinc-200'}`}>
+              {[2, 6].map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setRangeWeeks(w)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${rangeWeeks === w
+                      ? isDark
+                        ? 'bg-white text-zinc-950 shadow-sm'
+                        : 'bg-zinc-900 text-white shadow-sm'
+                      : muted
+                    }`}
+                >
+                  {w} weeks
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* People Filter Pills */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Project Quick-Focus Bar (segregate / focus on one project at a time) */}
+        {scheduledProjects.length > 1 && (
+          <div className={`px-5 py-2.5 border-b flex items-center gap-2 flex-wrap ${hairline} ${isDark ? 'bg-white/[0.015]' : 'bg-zinc-50/70'}`}>
+            <span className={`text-[10px] font-bold uppercase tracking-wider mr-1 ${muted}`}>Projects:</span>
             <button
               type="button"
-              onClick={() => setPersonFilter('ALL')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
-                personFilter === 'ALL'
+              onClick={() => setProjectFilter('ALL')}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${projectFilter === 'ALL'
                   ? isDark
                     ? 'bg-white text-zinc-950 border-white'
                     : 'bg-zinc-900 text-white border-zinc-900'
                   : isDark
-                  ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
-                  : 'bg-zinc-50 border-zinc-200 text-zinc-600'
-              }`}
+                    ? 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/10'
+                    : 'bg-white border-zinc-200 text-zinc-600'
+                }`}
             >
-              Everyone
+              All ({scheduledProjects.length})
             </button>
-            {peoplePills.map((p) => {
-              const active = personFilter === p.name;
+            {scheduledProjects.map((p) => {
+              const active = projectFilter === p.id;
+              const pPct = p.totalCount > 0 ? Math.round((p.doneCount / p.totalCount) * 100) : Number(p.progress || 0);
               return (
                 <button
-                  key={p.name}
+                  key={p.id}
                   type="button"
-                  onClick={() => setPersonFilter(active ? 'ALL' : p.name)}
-                  className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
-                    active
-                      ? isDark
-                        ? 'bg-white text-zinc-950 border-white'
-                        : 'bg-zinc-900 text-white border-zinc-900'
+                  onClick={() => setProjectFilter(active ? 'ALL' : p.id)}
+                  style={active ? { backgroundColor: p.palette.solid, borderColor: p.palette.solid, color: '#fff' } : { borderColor: p.palette.border }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition ${active
+                      ? 'shadow-sm'
                       : isDark
-                      ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
-                      : 'bg-zinc-50 border-zinc-200 text-zinc-700'
-                  }`}
+                        ? 'bg-white/[0.02] text-zinc-200 hover:bg-white/[0.06]'
+                        : 'bg-white text-zinc-700 hover:bg-zinc-100'
+                    }`}
                 >
                   <span
-                    className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0"
-                    style={{ backgroundColor: p.color }}
-                  >
-                    {p.initials}
-                  </span>
-                  <span className="truncate max-w-[90px]">{p.name.split(' ')[0]}</span>
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: active ? '#fff' : p.palette.dot }}
+                  />
+                  <span>{p.brand}</span>
+                  <span className="text-[10px] opacity-80 font-mono">{pPct}%</span>
                 </button>
               );
             })}
           </div>
-
-          {/* Expand / Collapse All */}
-          {scheduledProjects.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                const allCollapsed = scheduledProjects.every((p) => collapsedIds[p.id]);
-                if (allCollapsed) setCollapsedIds({});
-                else {
-                  const next = {};
-                  scheduledProjects.forEach((p) => { next[p.id] = true; });
-                  setCollapsedIds(next);
-                }
-              }}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
-                isDark
-                  ? 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
-                  : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
-              }`}
-            >
-              {scheduledProjects.every((p) => collapsedIds[p.id]) ? 'Expand All' : 'Collapse All'}
-            </button>
-          )}
-
-          {/* 2w / 6w Switch */}
-          <div className={`inline-flex p-0.5 rounded-full border ${isDark ? 'bg-white/[0.04] border-white/10' : 'bg-zinc-100 border-zinc-200'}`}>
-            {[2, 6].map((w) => (
-              <button
-                key={w}
-                type="button"
-                onClick={() => setRangeWeeks(w)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
-                  rangeWeeks === w
-                    ? isDark
-                      ? 'bg-white text-zinc-950 shadow-sm'
-                      : 'bg-zinc-900 text-white shadow-sm'
-                    : muted
-                }`}
-              >
-                {w} weeks
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Project Quick-Focus Bar (segregate / focus on one project at a time) */}
-      {scheduledProjects.length > 1 && (
-        <div className={`px-5 py-2.5 border-b flex items-center gap-2 flex-wrap ${hairline} ${isDark ? 'bg-white/[0.015]' : 'bg-zinc-50/70'}`}>
-          <span className={`text-[10px] font-bold uppercase tracking-wider mr-1 ${muted}`}>Projects:</span>
-          <button
-            type="button"
-            onClick={() => setProjectFilter('ALL')}
-            className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
-              projectFilter === 'ALL'
-                ? isDark
-                  ? 'bg-white text-zinc-950 border-white'
-                  : 'bg-zinc-900 text-white border-zinc-900'
-                : isDark
-                ? 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/10'
-                : 'bg-white border-zinc-200 text-zinc-600'
-            }`}
-          >
-            All ({scheduledProjects.length})
-          </button>
-          {scheduledProjects.map((p) => {
-            const active = projectFilter === p.id;
-            const pPct = p.totalCount > 0 ? Math.round((p.doneCount / p.totalCount) * 100) : Number(p.progress || 0);
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setProjectFilter(active ? 'ALL' : p.id)}
-                style={active ? { backgroundColor: p.palette.solid, borderColor: p.palette.solid, color: '#fff' } : { borderColor: p.palette.border }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition ${
-                  active
-                    ? 'shadow-sm'
-                    : isDark
-                    ? 'bg-white/[0.02] text-zinc-200 hover:bg-white/[0.06]'
-                    : 'bg-white text-zinc-700 hover:bg-zinc-100'
-                }`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: active ? '#fff' : p.palette.dot }}
-                />
-                <span>{p.brand}</span>
-                <span className="text-[10px] opacity-80 font-mono">{pPct}%</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+        )}
       </div>
 
       {/* Standalone Project Timeline Cards (each project is its own independent board) */}
@@ -509,7 +503,7 @@ export default function DevTimelineView({
                   {/* Standalone Project Header Strip */}
                   <div
                     style={{ backgroundColor: proj.palette.soft, borderBottomColor: proj.palette.border }}
-                    className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
+                    className="timeline-project-heading px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
                   >
                     <button
                       type="button"
@@ -548,11 +542,10 @@ export default function DevTimelineView({
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onOpenAIRoadmap(proj); }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                            isDark
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${isDark
                               ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/35 text-indigo-300'
                               : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
-                          }`}
+                            }`}
                           title="Generate an editable AI roadmap for this project"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
@@ -579,8 +572,65 @@ export default function DevTimelineView({
                     </div>
                   </div>
 
-                  {/* Per-Project Date Ruler + Timeline Grid */}
-                  <div className="overflow-x-auto">
+                  {/* Mobile-Native Milestone List (< md) — never squishes Gantt columns */}
+                  {!isCollapsed && (
+                    <div className="timeline-milestones md:hidden divide-y divide-white/5">
+                      <div className={`px-4 py-2.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider ${muted} ${isDark ? 'bg-black/20' : 'bg-zinc-50'}`}>
+                        <span>Overall Progress</span>
+                        <span className="font-mono text-indigo-400">{proj.progress || 0}%</span>
+                      </div>
+                      {visibleMilestones.length === 0 ? (
+                        <div className={`px-4 py-6 text-center text-xs ${muted}`}>
+                          No milestones match this filter.
+                        </div>
+                      ) : (
+                        visibleMilestones.map((m) => {
+                          const st = m.status || (m.done ? 'done' : 'todo');
+                          const statusBadge =
+                            st === 'done'
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              : st === 'in_progress'
+                                ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
+                                : 'bg-zinc-500/15 text-zinc-400 border-zinc-500/25';
+                          const statusText = st === 'done' ? 'Done' : st === 'in_progress' ? 'In Progress' : 'To Do';
+                          return (
+                            <div key={m.id} className="milestone-row px-4 py-3 flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <button
+                                  type="button"
+                                  disabled={!canManage}
+                                  onClick={() => canManage && handleCycleStatus(proj, m)}
+                                  className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${st === 'done'
+                                      ? 'bg-emerald-500 border-emerald-500 text-white'
+                                      : st === 'in_progress'
+                                        ? 'border-indigo-400 bg-indigo-500/20'
+                                        : 'border-zinc-500'
+                                    }`}
+                                  title="Cycle status"
+                                >
+                                  {st === 'done' && <CheckCircle2 className="w-3 h-3" />}
+                                </button>
+                                <div className="min-w-0">
+                                  <div className={`text-xs font-bold leading-snug ${st === 'done' ? 'line-through opacity-60' : ''}`}>
+                                    {m.label || m.title}
+                                  </div>
+                                  <div className={`text-[10px] mt-0.5 ${muted}`}>
+                                    {m.assignee || 'Team'} · {m.startDate ? fmtShort(m.startDate) : ''} – {m.endDate ? fmtShort(m.endDate) : ''}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border whitespace-nowrap shrink-0 ${statusBadge}`}>
+                                {statusText}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+
+                  {/* Desktop Date Ruler + Timeline Grid (md+) */}
+                  <div className="hidden md:block overflow-x-auto">
                     <div className="min-w-[820px]">
                       <div className={`grid grid-cols-[260px_1fr] border-b ${hairline} ${isDark ? 'bg-black/20' : 'bg-zinc-50/80'}`}>
                         <div className={`px-5 py-2 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
@@ -655,128 +705,126 @@ export default function DevTimelineView({
                         </div>
                       </div>
 
-                  {/* Nested Milestone Rows */}
-                  {!isCollapsed && visibleMilestones.map((m) => {
-                    const isDragging = dragState && dragState.projId === proj.id && dragState.mId === m.id;
-                    const drawStart = isDragging ? dragState.curStart : m.startDate;
-                    const drawEnd = isDragging ? dragState.curEnd : m.endDate;
-                    const coords = getBarCoords(drawStart, drawEnd);
-                    const durationDays = Math.max(1, diffDays(drawStart, drawEnd) + 1);
-                    const isLate = !m.done && m.status !== 'done' && drawEnd < todayUtc;
-                    const lateDays = isLate ? diffDays(drawEnd, todayUtc) : 0;
-                    const avatarBg = avatarColorMap[String(m.assignee || '').toLowerCase()] || proj.palette.dot;
+                      {/* Nested Milestone Rows */}
+                      {!isCollapsed && visibleMilestones.map((m) => {
+                        const isDragging = dragState && dragState.projId === proj.id && dragState.mId === m.id;
+                        const drawStart = isDragging ? dragState.curStart : m.startDate;
+                        const drawEnd = isDragging ? dragState.curEnd : m.endDate;
+                        const coords = getBarCoords(drawStart, drawEnd);
+                        const durationDays = Math.max(1, diffDays(drawStart, drawEnd) + 1);
+                        const isLate = !m.done && m.status !== 'done' && drawEnd < todayUtc;
+                        const lateDays = isLate ? diffDays(drawEnd, todayUtc) : 0;
+                        const avatarBg = avatarColorMap[String(m.assignee || '').toLowerCase()] || proj.palette.dot;
 
-                    return (
-                      <div
-                        key={m.id}
-                        className={`grid grid-cols-[260px_1fr] items-center min-h-[42px] border-t ${isDark ? 'border-white/[0.05]' : 'border-zinc-200/70'} hover:bg-white/[0.025]`}
-                      >
-                        <div className="pl-10 pr-3 py-1.5 min-w-0 flex items-center gap-2">
-                          <span
-                            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] font-black shrink-0 ${
-                              m.status === 'done'
-                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                                : m.status === 'in_progress'
-                                ? 'border border-white/40 bg-white/10'
-                                : 'border border-zinc-600'
-                            }`}
+                        return (
+                          <div
+                            key={m.id}
+                            className={`grid grid-cols-[260px_1fr] items-center min-h-[42px] border-t ${isDark ? 'border-white/[0.05]' : 'border-zinc-200/70'} hover:bg-white/[0.025]`}
                           >
-                            {m.status === 'done' ? '✓' : ''}
-                          </span>
-                          <div className={`text-[11px] font-medium truncate ${m.status === 'done' ? 'line-through opacity-50' : ''}`}>
-                            {m.label}
-                          </div>
-                        </div>
+                            <div className="pl-10 pr-3 py-1.5 min-w-0 flex items-center gap-2">
+                              <span
+                                className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] font-black shrink-0 ${m.status === 'done'
+                                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                                    : m.status === 'in_progress'
+                                      ? 'border border-white/40 bg-white/10'
+                                      : 'border border-zinc-600'
+                                  }`}
+                              >
+                                {m.status === 'done' ? '✓' : ''}
+                              </span>
+                              <div className={`text-[11px] font-medium truncate ${m.status === 'done' ? 'line-through opacity-50' : ''}`}>
+                                {m.label}
+                              </div>
+                            </div>
 
-                        <div className="relative h-10 overflow-hidden">
-                          {/* Vertical Week Gridlines */}
-                          {weekTicks.map((tick) => (
-                            <div
-                              key={tick.label}
-                              style={{ left: `${tick.pct}%` }}
-                              className={`absolute top-0 bottom-0 border-l ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
-                            />
-                          ))}
+                            <div className="relative h-10 overflow-hidden">
+                              {/* Vertical Week Gridlines */}
+                              {weekTicks.map((tick) => (
+                                <div
+                                  key={tick.label}
+                                  style={{ left: `${tick.pct}%` }}
+                                  className={`absolute top-0 bottom-0 border-l ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
+                                />
+                              ))}
 
-                          {/* Today Line */}
-                          {todayPct >= 0 && todayPct <= 100 && (
-                            <div
-                              style={{ left: `${todayPct}%` }}
-                              className="absolute top-0 bottom-0 w-px bg-white/40 z-10 pointer-events-none"
-                            />
-                          )}
+                              {/* Today Line */}
+                              {todayPct >= 0 && todayPct <= 100 && (
+                                <div
+                                  style={{ left: `${todayPct}%` }}
+                                  className="absolute top-0 bottom-0 w-px bg-white/40 z-10 pointer-events-none"
+                                />
+                              )}
 
-                          {/* Draggable Milestone Pill */}
-                          {coords.visible && (
-                            <div
-                              onPointerDown={(e) => startDrag(e, proj, m, 'move')}
-                              onDoubleClick={() => handleCycleStatus(proj, m)}
-                              title={canManage ? `${m.label} (${fmtShort(drawStart)} – ${fmtShort(drawEnd)}) • Drag to reschedule, edge-drag to resize, double-click to change status` : m.label}
-                              style={{
-                                left: `${coords.leftPct}%`,
-                                width: `${coords.widthPct}%`,
-                                ...(m.status === 'in_progress'
-                                  ? { backgroundColor: proj.palette.solid, color: '#ffffff', borderColor: proj.palette.solid }
-                                  : m.status === 'done'
-                                  ? {
-                                      backgroundImage: `repeating-linear-gradient(-45deg, ${proj.palette.soft}, ${proj.palette.soft} 5px, rgba(255,255,255,0.04) 5px, rgba(255,255,255,0.04) 10px)`,
-                                      borderColor: proj.palette.border,
-                                      color: isDark ? '#d4d4d8' : '#3f3f46'
-                                    }
-                                  : {
-                                      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f4f4f5',
-                                      borderColor: isDragging ? '#ffffff' : proj.palette.border,
-                                      color: isDark ? '#e4e4e7' : '#27272a'
-                                    })
-                              }}
-                              className={`group absolute top-1/2 -translate-y-1/2 h-7 rounded-full border flex items-center gap-1.5 pl-1 pr-2.5 z-10 ${
-                                canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-                              } ${isDragging ? 'ring-2 ring-white shadow-xl z-30' : 'hover:brightness-110 transition-shadow'}`}
-                            >
-                              {/* Floating Drag Tooltip */}
-                              {isDragging && (
-                                <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-white text-zinc-950 text-[10px] font-black whitespace-nowrap shadow-lg pointer-events-none z-40">
-                                  {fmtShort(drawStart)} – {fmtShort(drawEnd)} · {durationDays}d
+                              {/* Draggable Milestone Pill */}
+                              {coords.visible && (
+                                <div
+                                  onPointerDown={(e) => startDrag(e, proj, m, 'move')}
+                                  onDoubleClick={() => handleCycleStatus(proj, m)}
+                                  title={canManage ? `${m.label} (${fmtShort(drawStart)} – ${fmtShort(drawEnd)}) • Drag to reschedule, edge-drag to resize, double-click to change status` : m.label}
+                                  style={{
+                                    left: `${coords.leftPct}%`,
+                                    width: `${coords.widthPct}%`,
+                                    ...(m.status === 'in_progress'
+                                      ? { backgroundColor: proj.palette.solid, color: '#ffffff', borderColor: proj.palette.solid }
+                                      : m.status === 'done'
+                                        ? {
+                                          backgroundImage: `repeating-linear-gradient(-45deg, ${proj.palette.soft}, ${proj.palette.soft} 5px, rgba(255,255,255,0.04) 5px, rgba(255,255,255,0.04) 10px)`,
+                                          borderColor: proj.palette.border,
+                                          color: isDark ? '#d4d4d8' : '#3f3f46'
+                                        }
+                                        : {
+                                          backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f4f4f5',
+                                          borderColor: isDragging ? '#ffffff' : proj.palette.border,
+                                          color: isDark ? '#e4e4e7' : '#27272a'
+                                        })
+                                  }}
+                                  className={`group absolute top-1/2 -translate-y-1/2 h-7 rounded-full border flex items-center gap-1.5 pl-1 pr-2.5 z-10 ${canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                                    } ${isDragging ? 'ring-2 ring-white shadow-xl z-30' : 'hover:brightness-110 transition-shadow'}`}
+                                >
+                                  {/* Floating Drag Tooltip */}
+                                  {isDragging && (
+                                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-white text-zinc-950 text-[10px] font-black whitespace-nowrap shadow-lg pointer-events-none z-40">
+                                      {fmtShort(drawStart)} – {fmtShort(drawEnd)} · {durationDays}d
+                                    </div>
+                                  )}
+
+                                  {/* Left Resize Handle */}
+                                  {canManage && (
+                                    <div
+                                      onPointerDown={(e) => startDrag(e, proj, m, 'left')}
+                                      className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-l-full"
+                                    />
+                                  )}
+
+                                  {/* Assignee Initials Circle */}
+                                  <span
+                                    className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0 shadow-sm"
+                                    style={{ backgroundColor: avatarBg }}
+                                  >
+                                    {getInitials(m.assignee)}
+                                  </span>
+
+                                  <span className="text-[10px] font-bold truncate">{m.label}</span>
+
+                                  {isLate && (
+                                    <span className="ml-auto px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[9px] font-black shrink-0">
+                                      {lateDays}d late
+                                    </span>
+                                  )}
+
+                                  {/* Right Resize Handle */}
+                                  {canManage && (
+                                    <div
+                                      onPointerDown={(e) => startDrag(e, proj, m, 'right')}
+                                      className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r-full"
+                                    />
+                                  )}
                                 </div>
                               )}
-
-                              {/* Left Resize Handle */}
-                              {canManage && (
-                                <div
-                                  onPointerDown={(e) => startDrag(e, proj, m, 'left')}
-                                  className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-l-full"
-                                />
-                              )}
-
-                              {/* Assignee Initials Circle */}
-                              <span
-                                className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shrink-0 shadow-sm"
-                                style={{ backgroundColor: avatarBg }}
-                              >
-                                {getInitials(m.assignee)}
-                              </span>
-
-                              <span className="text-[10px] font-bold truncate">{m.label}</span>
-
-                              {isLate && (
-                                <span className="ml-auto px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[9px] font-black shrink-0">
-                                  {lateDays}d late
-                                </span>
-                              )}
-
-                              {/* Right Resize Handle */}
-                              {canManage && (
-                                <div
-                                  onPointerDown={(e) => startDrag(e, proj, m, 'right')}
-                                  className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r-full"
-                                />
-                              )}
                             </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

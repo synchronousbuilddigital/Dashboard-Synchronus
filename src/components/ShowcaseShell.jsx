@@ -20,7 +20,7 @@ export default function ShowcaseShell({ children }) {
 
   return (
     <div
-      className={`relative h-screen h-dvh w-full text-white flex flex-col items-center justify-center p-0 sm:p-3 lg:p-4 xl:p-5 select-none overflow-hidden transition-colors duration-500 ${outerBackground}`}
+      className={`workspace-frame relative h-screen h-dvh w-full text-white flex flex-col items-center justify-center p-0 sm:p-3 lg:p-4 xl:p-5 select-none overflow-hidden transition-colors duration-500 ${outerBackground}`}
     >
       {/* Main Rounded Fluenta App Window (Fixed viewport height; right pane scrolls) */}
       <div

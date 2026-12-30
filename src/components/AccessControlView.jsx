@@ -475,9 +475,9 @@ export default function AccessControlView({
         ) : (
           <div className="space-y-2">
             {intruderLogs.slice(0, 10).map((log) => (
-              <div key={log.id} className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs flex items-center justify-between">
-                <span className="font-semibold text-rose-300">{log.details}</span>
-                <span className="font-mono text-[11px] text-zinc-400">{log.created_at}</span>
+              <div key={log.id} className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                <span className="font-semibold text-rose-300 break-words">{log.details}</span>
+                <span className="font-mono text-[10px] sm:text-[11px] text-zinc-400 shrink-0">{log.created_at}</span>
               </div>
             ))}
           </div>

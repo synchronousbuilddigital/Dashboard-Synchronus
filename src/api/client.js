@@ -167,8 +167,8 @@ export const api = {
   getChatConversations: () => request('/api/chat/conversations'),
   createChatConversation: (payload) => request('/api/chat/conversations', { method: 'POST', body: JSON.stringify(payload) }),
   getChatMessages: (conversationId) => request(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`),
-  sendChatMessage: (conversationId, body) =>
-    request(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
+  sendChatMessage: (conversationId, body, imageUrl = '') =>
+    request(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: JSON.stringify({ body, imageUrl }) }),
   deleteChatConversation: (conversationId) => request(`/api/chat/conversations/${encodeURIComponent(conversationId)}`, { method: 'DELETE' }),
 
   // Dev Tracker AI Roadmap Generator

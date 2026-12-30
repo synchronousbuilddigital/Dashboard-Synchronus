@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Plus,
   Trash2,
@@ -9,7 +9,6 @@ import {
   Link2,
   CalendarPlus
 } from 'lucide-react';
-import { api } from '../api/client';
 import PaginationBar from './PaginationBar';
 import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
 import GoogleSheetSyncButton from './GoogleSheetSyncButton';
@@ -96,67 +95,40 @@ export default function ContentMasterSheetView({
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
-  const [pagedRows, setPagedRows] = useState([]);
-  const [totalRows, setTotalRows] = useState(contentMaster.length);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loadingPage, setLoadingPage] = useState(false);
 
-  const fetchPage = useCallback(async (targetPage = page, targetLimit = limit) => {
-    setLoadingPage(true);
-    try {
-      const res = await api.getContentMasterPage({
-        page: targetPage,
-        limit: targetLimit,
-        brand: brandFilter,
-        search: searchQuery.trim()
-      });
-      if (res && Array.isArray(res.items)) {
-        setPagedRows(res.items);
-        setTotalRows(res.total);
-        setTotalPages(res.totalPages);
-        if (targetPage > res.totalPages) {
-          setPage(res.totalPages);
-        }
-      } else if (Array.isArray(res)) {
-        const tp = Math.max(1, Math.ceil(res.length / targetLimit));
-        const safeP = Math.min(targetPage, tp);
-        setTotalRows(res.length);
-        setTotalPages(tp);
-        setPagedRows(res.slice((safeP - 1) * targetLimit, safeP * targetLimit));
-      }
-    } catch {
-      const filtered = contentMaster.filter((item) => {
-        if (brandFilter && brandFilter !== 'ALL' && brandFilter !== 'All' && String(item.brand || '').toLowerCase() !== brandFilter.toLowerCase()) {
-          return false;
-        }
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return (
-          (item.brand || '').toLowerCase().includes(q) ||
-          (item.contentId || '').toLowerCase().includes(q) ||
-          (item.topic || '').toLowerCase().includes(q) ||
-          (item.creatorName || '').toLowerCase().includes(q) ||
-          (item.editorName || '').toLowerCase().includes(q) ||
-          (item.reviewBy || '').toLowerCase().includes(q)
-        );
-      });
-      const tp = Math.max(1, Math.ceil(filtered.length / targetLimit));
-      const safeP = Math.min(targetPage, tp);
-      setTotalRows(filtered.length);
-      setTotalPages(tp);
-      setPagedRows(filtered.slice((safeP - 1) * targetLimit, safeP * targetLimit));
-    } finally {
-      setLoadingPage(false);
-    }
-  }, [page, limit, brandFilter, searchQuery, contentMaster]);
+  const filteredRows = useMemo(() => {
+    const brandNorm = brandFilter && brandFilter !== 'ALL' && brandFilter !== 'All'
+      ? brandFilter.toLowerCase()
+      : '';
+    const q = searchQuery.trim().toLowerCase();
+    if (!brandNorm && !q) return contentMaster;
+    return contentMaster.filter((item) => {
+      if (brandNorm && String(item.brand || '').toLowerCase() !== brandNorm) return false;
+      if (!q) return true;
+      return (
+        (item.brand || '').toLowerCase().includes(q) ||
+        (item.contentId || '').toLowerCase().includes(q) ||
+        (item.topic || '').toLowerCase().includes(q) ||
+        (item.creatorName || '').toLowerCase().includes(q) ||
+        (item.editorName || '').toLowerCase().includes(q) ||
+        (item.reviewBy || '').toLowerCase().includes(q)
+      );
+    });
+  }, [contentMaster, brandFilter, searchQuery]);
+
+  const totalRows = filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / limit));
+  const safePage = Math.min(page, totalPages);
 
   useEffect(() => {
     setPage(1);
   }, [brandFilter, searchQuery, limit]);
 
-  useEffect(() => {
-    fetchPage(page, limit);
-  }, [page, limit, brandFilter, searchQuery, contentMaster, fetchPage]);
+  const pagedRows = useMemo(
+    () => filteredRows.slice((safePage - 1) * limit, safePage * limit),
+    [filteredRows, safePage, limit]
+  );
+  const loadingPage = false;
 
   const handleAddRow = async () => {
     if (!onAddContent || isAddingRow) return;
@@ -276,6 +248,14 @@ export default function ContentMasterSheetView({
 
       {/* Excel Formatting Toolbar */}
       <ExcelFormatToolbar fmt={excelFmt} isDark={isDark} />
+
+      {/* Mobile swipe hint */}
+      <div className={`md:hidden px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider border-b flex items-center justify-between ${
+        isDark ? 'bg-indigo-500/10 border-white/5 text-indigo-300' : 'bg-indigo-50 border-zinc-200 text-indigo-700'
+      }`}>
+        <span>Swipe sideways to view all columns</span>
+        <span>→</span>
+      </div>
 
       {/* Spreadsheet Table (Creation Month intentionally omitted; derived from Creation Date) */}
       <div className="overflow-x-auto">

@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, ExternalLink, Columns, Table2, Search, X } from 'lucide-react';
-import { api } from '../api/client';
 import PaginationBar from './PaginationBar';
 import ExcelFormatToolbar, { useExcelFormatting } from './ExcelFormatToolbar';
 import GoogleSheetSyncButton from './GoogleSheetSyncButton';
@@ -118,85 +117,36 @@ export default function PostTrackerSheetView({
   const [newColLabel, setNewColLabel] = useState('');
   const [isAddingRow, setIsAddingRow] = useState(false);
 
-  // Server-side API pagination state
+  // Instant client-side pagination from already-loaded posts (zero network wait)
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
-  const [pagedRows, setPagedRows] = useState([]);
-  const [totalRows, setTotalRows] = useState(posts.length);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loadingPage, setLoadingPage] = useState(false);
 
-  const fetchPage = useCallback(async (targetPage = page, targetLimit = limit) => {
-    setLoadingPage(true);
-    try {
-      const res = await api.getPostsPage({
-        page: targetPage,
-        limit: targetLimit,
-        company: brandFilter,
-        search: searchQuery.trim()
-      });
-      if (res && Array.isArray(res.items)) {
-        setPagedRows(res.items);
-        setTotalRows(res.total);
-        setTotalPages(res.totalPages);
-        if (targetPage > res.totalPages) {
-          setPage(res.totalPages);
-        }
-      } else if (Array.isArray(res)) {
-        const filtered = res.filter((p) => {
-          if (brandFilter && brandFilter !== 'ALL' && brandFilter !== 'All' && String(p.company || '').toLowerCase() !== brandFilter.toLowerCase()) {
-            return false;
-          }
-          if (!searchQuery.trim()) return true;
-          const q = searchQuery.toLowerCase();
-          return (
-            (p.company || '').toLowerCase().includes(q) ||
-            (p.contentId || '').toLowerCase().includes(q) ||
-            (p.title || '').toLowerCase().includes(q) ||
-            (p.assignedTo || '').toLowerCase().includes(q) ||
-            (p.clientRemarks || '').toLowerCase().includes(q) ||
-            (p.status || '').toLowerCase().includes(q)
-          );
-        });
-        const tp = Math.max(1, Math.ceil(filtered.length / targetLimit));
-        const safeP = Math.min(targetPage, tp);
-        setTotalRows(filtered.length);
-        setTotalPages(tp);
-        setPagedRows(filtered.slice((safeP - 1) * targetLimit, safeP * targetLimit));
-      }
-    } catch {
-      // Fallback to local slice if API is unreachable
-      const filtered = posts.filter((p) => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return (
-          (p.company || '').toLowerCase().includes(q) ||
-          (p.contentId || '').toLowerCase().includes(q) ||
-          (p.title || '').toLowerCase().includes(q) ||
-          (p.assignedTo || '').toLowerCase().includes(q) ||
-          (p.clientRemarks || '').toLowerCase().includes(q) ||
-          (p.status || '').toLowerCase().includes(q)
-        );
-      });
-      const tp = Math.max(1, Math.ceil(filtered.length / targetLimit));
-      const safeP = Math.min(targetPage, tp);
-      setTotalRows(filtered.length);
-      setTotalPages(tp);
-      setPagedRows(filtered.slice((safeP - 1) * targetLimit, safeP * targetLimit));
-    } finally {
-      setLoadingPage(false);
-    }
-  }, [page, limit, brandFilter, searchQuery, posts]);
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return posts;
+    return posts.filter((p) =>
+      (p.company || '').toLowerCase().includes(q) ||
+      (p.contentId || '').toLowerCase().includes(q) ||
+      (p.title || '').toLowerCase().includes(q) ||
+      (p.assignedTo || '').toLowerCase().includes(q) ||
+      (p.clientRemarks || '').toLowerCase().includes(q) ||
+      (p.status || '').toLowerCase().includes(q)
+    );
+  }, [posts, searchQuery]);
+
+  const totalRows = filteredPosts.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / limit));
+  const safePage = Math.min(page, totalPages);
 
   useEffect(() => {
     setPage(1);
   }, [brandFilter, searchQuery, limit]);
 
-  useEffect(() => {
-    fetchPage(page, limit);
-  }, [page, limit, brandFilter, searchQuery, posts, fetchPage]);
-
-  const visiblePosts = pagedRows;
+  const visiblePosts = useMemo(
+    () => filteredPosts.slice((safePage - 1) * limit, safePage * limit),
+    [filteredPosts, safePage, limit]
+  );
+  const loadingPage = false;
 
   const handleAddRow = async () => {
     if (!onAddPost || isAddingRow) return;
@@ -355,6 +305,14 @@ export default function PostTrackerSheetView({
 
       {/* Excel Formatting Toolbar */}
       <ExcelFormatToolbar fmt={excelFmt} isDark={isDark} />
+
+      {/* Mobile swipe hint */}
+      <div className={`md:hidden px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider border-b flex items-center justify-between ${
+        isDark ? 'bg-emerald-500/10 border-white/5 text-emerald-300' : 'bg-emerald-50 border-zinc-200 text-emerald-700'
+      }`}>
+        <span>Swipe sideways to view all columns</span>
+        <span>→</span>
+      </div>
 
       <datalist id="cm-content-ids">
         {contentMaster.map((cm) => (
