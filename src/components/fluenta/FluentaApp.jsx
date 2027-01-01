@@ -54,6 +54,9 @@ import GlassSidebar from './GlassSidebar';
 import PaginationBar from '../PaginationBar';
 import SlidingTabs from '../SlidingTabs';
 import AnimatedNumber from '../AnimatedNumber';
+import CommandPalette from '../CommandPalette';
+import TeamRosterView from '../TeamRosterView';
+import { FujiHeroBanner } from '../FujiOverviewWidgets';
 import { api } from '../../api/client';
 
 // Code-split heavy workspace views so initial dashboard load stays fast
@@ -156,15 +159,17 @@ export default function FluentaApp({
 }) {
   const [activeTab, setActiveTab] = useState('Overview');
   const isPhone = usePhoneViewport();
-  const PageTransition = isPhone ? React.Fragment : AnimatePresence;
-  const Page = isPhone ? 'div' : motion.div;
   const [navDirection, setNavDirection] = useState('forward');
-  const resetMobileScroll = React.useCallback((page) => {
-    if (page && window.matchMedia('(width < 768px)').matches) page.parentElement.scrollTop = 0;
-  }, []);
+  const feedScrollRef = React.useRef(null);
   const prevTabRef = React.useRef('Overview');
   const [nowClock, setNowClock] = useState(() => new Date());
   const isDark = fluentaTheme === 'dark';
+
+  React.useEffect(() => {
+    if (isPhone && feedScrollRef.current) {
+      feedScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeTab, isPhone]);
 
   React.useEffect(() => {
     const id = setInterval(() => setNowClock(new Date()), 30000);
@@ -176,7 +181,19 @@ export default function FluentaApp({
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const { themeTemplate, setThemeTemplate, themeTemplates } = useTheme();
   const [showSearchBar, setShowSearchBar] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [chartMode, setChartMode] = useState('week');
+
+  React.useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [auditFilter, setAuditFilter] = useState('ALL');
   const [auditPage, setAuditPage] = useState(1);
   const [auditLimit, setAuditLimit] = useState(20);
@@ -579,148 +596,33 @@ export default function FluentaApp({
               )}
               <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${backendOnline ? 'bg-emerald-400' : 'bg-amber-400'}`} />
             </span>
-            <span className="text-zinc-400 font-semibold hidden xl:inline">Workspace</span>
-            <span className="opacity-30 hidden xl:inline">/</span>
             <span className={`font-extrabold tracking-tight whitespace-nowrap ${isDark ? 'text-white' : 'text-zinc-950'}`}>{activeTab}</span>
           </div>
 
-          {/* Center Role-Wise Live Operations Strip (auto-hides when search is open to prevent clutter) */}
+          {/* Sleek Centered Spotlight Command Bar (Linear / Raycast style) */}
           {!showSearchBar && (
-            <div className="hidden lg:flex items-center gap-1.5 min-w-0">
-              <div className={`hidden 2xl:flex px-2.5 py-1 rounded-full border text-[11px] font-semibold items-center gap-1.5 whitespace-nowrap ${isDark
-                ? 'bg-white/[0.04] border-white/[0.08] text-zinc-300'
-                : 'bg-zinc-50 border-black/[0.06] text-zinc-700'
-                }`}>
-                <Clock className="w-3 h-3 text-indigo-400 shrink-0" />
-                <span className="tabular-nums">
-                  {nowClock.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' })}
-                  {' • '}
-                  {nowClock.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => navigateToTab('Tasks')}
-                className={`px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition hover:scale-[1.02] ${isDark
-                  ? 'bg-amber-500/10 border-amber-500/25 text-amber-300 hover:bg-amber-500/20'
-                  : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
-                  }`}
-                title="Open Tasks Board"
-              >
-                <CheckSquare className="w-3 h-3 shrink-0" />
-                <span className="tabular-nums">
-                  {scopedTasks.filter((t) => t.column !== 'COMPLETE' && t.column !== 'COMPLETED').length} Tasks
-                </span>
-              </button>
-
-              {/* TECH role pill */}
-              {!deptScope.isUnrestricted && deptScope.hasRole('TECH') && effectiveHasPerm('view_dev_tracker') && (
-                <button
-                  type="button"
-                  onClick={() => navigateToTab('Dev Tracker')}
-                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap transition hover:scale-[1.02] ${isDark
-                    ? 'bg-cyan-500/10 border-cyan-500/25 text-cyan-300 hover:bg-cyan-500/20'
-                    : 'bg-cyan-50 border-cyan-200 text-cyan-700 hover:bg-cyan-100'
-                    }`}
-                  title="Open Dev Tracker"
-                >
-                  <Code2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="tabular-nums">{devProjects.length} Dev Projects</span>
-                </button>
-              )}
-
-              {/* MARKETING role pill */}
-              {!deptScope.isUnrestricted && deptScope.hasRole('MARKETING') && effectiveHasPerm('view_ads') && (
-                <button
-                  type="button"
-                  onClick={() => navigateToTab('Campaigns / Ads')}
-                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap transition hover:scale-[1.02] ${isDark
-                    ? 'bg-rose-500/10 border-rose-500/25 text-rose-300 hover:bg-rose-500/20'
-                    : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-                    }`}
-                  title="Open Campaigns / Ads"
-                >
-                  <Megaphone className="w-3.5 h-3.5 shrink-0" />
-                  <span className="tabular-nums">
-                    {adCampaigns.filter((c) => String(c.status || '').toUpperCase() === 'ACTIVE').length} Active Ads
-                  </span>
-                </button>
-              )}
-
-              {/* SOCIAL MEDIA or ADMIN pill: Content Master */}
-              {(deptScope.isUnrestricted || deptScope.hasRole('SOCIAL MEDIA')) && effectiveHasPerm('view_posts') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPostViewMode('SHEET');
-                    setActivePostSheet('CONTENT_MASTER');
-                    navigateToTab('Post Tracker');
-                  }}
-                  className={`px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition hover:scale-[1.02] ${isDark
-                    ? 'bg-indigo-500/10 border-indigo-500/25 text-indigo-300 hover:bg-indigo-500/20'
-                    : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                    }`}
-                  title="Open Content Master Sheet"
-                >
-                  <BookOpen className="w-3 h-3 shrink-0" />
-                  <span className="tabular-nums">
-                    {contentMaster.length} {deptScope.isUnrestricted ? 'Content' : 'My Content'}
-                  </span>
-                </button>
-              )}
-
-              {/* SOCIAL MEDIA-only pill: Posts */}
-              {!deptScope.isUnrestricted && deptScope.hasRole('SOCIAL MEDIA') && effectiveHasPerm('view_posts') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPostViewMode('SHEET');
-                    setActivePostSheet('POST_TRACKER');
-                    navigateToTab('Post Tracker');
-                  }}
-                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap transition hover:scale-[1.02] ${isDark
-                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/20'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                    }`}
-                  title="Open Post Tracker Sheet"
-                >
-                  <Table2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="tabular-nums">{posts.length} Posts</span>
-                </button>
-              )}
-
-              {/* ADMIN / EXECUTIVE pill: Team Present */}
-              {deptScope.isUnrestricted && (
-                <button
-                  type="button"
-                  onClick={() => navigateToTab('Attendance')}
-                  className={`px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition hover:scale-[1.02] ${isDark
-                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/20'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                    }`}
-                  title="Open Attendance"
-                >
-                  <UserCheck className="w-3 h-3 shrink-0" />
-                  <span className="tabular-nums">
-                    {attendance.filter((a) => String(a.status || '').toUpperCase() === 'PRESENT').length} Present
-                  </span>
-                </button>
-              )}
-
-              {/* Quick action button (only if user can manage tasks) */}
-              {effectiveHasPerm('manage_tasks') && (
-                <button
-                  type="button"
-                  onClick={() => onOpenTaskModal && onOpenTaskModal()}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm flex items-center gap-1 whitespace-nowrap"
-                  title="Quick Create Task"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Task</span>
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowCommandPalette(true)}
+              className={`hidden md:flex items-center justify-between gap-3 w-full max-w-sm lg:max-w-md px-3.5 py-1.5 rounded-full border text-xs transition-all group ${
+                isDark
+                  ? 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09] text-zinc-400 hover:text-zinc-200'
+                  : 'bg-zinc-50 hover:bg-zinc-100 border-black/[0.07] text-zinc-500 hover:text-zinc-800'
+              }`}
+              title="Open Command Palette (⌘K / Ctrl+K)"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Search className="w-3.5 h-3.5 shrink-0 opacity-70 group-hover:opacity-100 transition-opacity" />
+                <span className="truncate font-medium">Search tasks, brands, content…</span>
+              </span>
+              <kbd className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-bold border font-sans ${
+                isDark
+                  ? 'bg-white/[0.06] border-white/10 text-zinc-400'
+                  : 'bg-white border-zinc-200 text-zinc-500'
+              }`}>
+                ⌘K
+              </kbd>
+            </button>
           )}
 
           {/* Right Controls Pill (Theme Templates + Search + Bell + Profile) */}
@@ -1045,19 +947,17 @@ export default function FluentaApp({
         {/* =================================================== */}
         {/* MAIN VIEW CONTENT AREA (Scrollable independently)   */}
         {/* =================================================== */}
-        <div className="workspace-feed flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-0 md:pr-1 pb-4 md:pb-8 no-scrollbar md:scrollbar-auto">
-          {!isPhone && <>
-            <div key={`beam-${activeTab}`} className="motion-route-beam" aria-hidden="true" />
-            <div key={`curtain-${activeTab}`} className="motion-curtain-wipe" aria-hidden="true" />
-          </>}
-          <PageTransition {...(isPhone ? {} : { mode: 'wait' })}>
-            <Page key={activeTab} ref={resetMobileScroll} className="workspace-page"
-              {...(isPhone ? {} : {
-                initial: { opacity: 0, x: navDirection === 'backward' ? -38 : 38, scale: 0.985 },
-                animate: { opacity: 1, x: 0, scale: 1 },
-                exit: { opacity: 0, x: navDirection === 'backward' ? 28 : -28, scale: 0.988 },
-                transition: { type: 'spring', stiffness: 360, damping: 30, mass: 0.75 }
-              })}
+        <div ref={feedScrollRef} data-viewport={isPhone ? 'mobile' : 'desktop'} className="workspace-feed flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-0 md:pr-1 pb-4 md:pb-8 no-scrollbar md:scrollbar-auto">
+          <div key={`beam-${activeTab}`} className="motion-route-beam" aria-hidden="true" />
+          <div key={`curtain-${activeTab}`} className="motion-curtain-wipe" aria-hidden="true" />
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              className="workspace-page"
+              initial={{ opacity: 0, x: navDirection === 'backward' ? -38 : 38, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: navDirection === 'backward' ? 28 : -28, scale: 0.988 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.75 }}
             >
               <Suspense
                 fallback={
@@ -1072,6 +972,48 @@ export default function FluentaApp({
                 {/* =================================================== */}
                 {activeTab === 'Overview' && (
                   <div className="space-y-5 sm:space-y-6">
+                    {themeTemplate === 'fuji-night' && (
+                      <FujiHeroBanner
+                        userName={currentUser?.name || 'Team'}
+                        dateLabel={`${nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} • Live metrics across ${scopedMembers.length} team members and ${scopedClients.length} client brands`}
+                        rightSlot={
+                          <>
+                            {currentUser?.role === 'ADMIN' && (
+                              <select
+                                value={adminViewDept}
+                                onChange={(e) => setAdminViewDept(e.target.value)}
+                                title="Switch Admin Dashboard Role View"
+                                className="px-3 py-2 rounded-full text-xs font-bold border border-white/15 bg-black/30 backdrop-blur-md text-violet-100 outline-none cursor-pointer"
+                              >
+                                <option value="EXECUTIVE" className="bg-[#151835]">Admin: All 3 Roles</option>
+                                <option value="TECH" className="bg-[#151835]">Preview: Tech Only</option>
+                                <option value="MARKETING" className="bg-[#151835]">Preview: Marketing Only</option>
+                                <option value="SOCIAL MEDIA" className="bg-[#151835]">Preview: Social Media Only</option>
+                              </select>
+                            )}
+                            {effectiveHasPerm('manage_tasks') && (
+                              <button
+                                onClick={() => onOpenTaskModal()}
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>New Task</span>
+                              </button>
+                            )}
+                            {(effectiveHasPerm('view_posts') || effectiveHasPerm('manage_posts')) && (
+                              <button
+                                onClick={onOpenPostModal}
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-sm flex items-center gap-1.5"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Track Post</span>
+                              </button>
+                            )}
+                          </>
+                        }
+                      />
+                    )}
+                    {themeTemplate !== 'fuji-night' && (
                     <div className="overview-intro flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <span className="overview-date hidden">{nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span>
@@ -1133,6 +1075,7 @@ export default function FluentaApp({
                         )}
                       </div>
                     </div>
+                    )}
 
                     <div className="overview-grid grid grid-cols-1 lg:grid-cols-12 gap-5">
                       {/* Left Column: Live Deliverables Focus (4 cols) */}
@@ -1348,199 +1291,17 @@ export default function FluentaApp({
                 {/* VIEW 2: TEAM ROSTER                                 */}
                 {/* =================================================== */}
                 {activeTab === 'Team' && (
-                  <div className="space-y-6 animate-in fade-in-50 duration-300">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h1 className="text-3xl font-extrabold tracking-tight">Team Roster</h1>
-                        <p className="text-xs text-zinc-400 mt-1">Individual performance rates, active tasks, and member scores</p>
-                      </div>
-
-                      {currentUser?.role === 'ADMIN' && (
-                        <button
-                          onClick={onOpenMemberModal}
-                          className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Add Member</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-                      {filteredMembers.map((m) => {
-                        const isCardOpen = Boolean(expandedMemberTasks[m.id]);
-                        const memberTasks = m.tasks || [];
-                        return (
-                          <div
-                            key={m.id}
-                            className={`spotlight-card p-5 rounded-3xl border shadow-xl flex flex-col justify-between transition-all ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-                              }`}
-                          >
-                            <div>
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-base text-white shadow-md shrink-0 ${m.avatarBg}`}>
-                                    {m.avatar}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <h3 className="font-extrabold text-base leading-tight truncate">{m.name}</h3>
-                                    <p className="text-xs text-zinc-400 font-medium truncate max-w-[170px]">{m.email}</p>
-                                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                                      <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40 whitespace-nowrap">
-                                        {m.department}
-                                      </span>
-                                      {m.role && (
-                                        <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-purple-500/15 text-purple-400 border border-purple-500/20 whitespace-nowrap">
-                                          {m.role}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {currentUser?.role === 'ADMIN' && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => navigateToTab('Access Control', { search: m.name })}
-                                        className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 border border-indigo-500/20 whitespace-nowrap shrink-0"
-                                        title="Manage Role & Access Control"
-                                      >
-                                        Access ↗
-                                      </button>
-                                      <button
-                                        onClick={() => onDeleteMember(m.id)}
-                                        className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                                        title="Delete Member"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Single Dropdown Toggle for Performance, Active/Score & Recent Tasks */}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedMemberTasks((prev) => ({
-                                    ...prev,
-                                    [m.id]: !prev[m.id]
-                                  }))
-                                }
-                                className={`mt-4 w-full px-3 py-2 rounded-xl border text-[10px] font-bold uppercase tracking-wider flex items-center justify-between transition ${isDark
-                                  ? 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/[0.06]'
-                                  : 'bg-zinc-50 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100'
-                                  }`}
-                              >
-                                <span className="flex items-center gap-2">
-                                  <span>{isCardOpen ? 'Hide Details' : 'Performance & Tasks'}</span>
-                                  <span className="font-mono text-emerald-500">
-                                    <AnimatedNumber value={m.performanceRate} suffix="%" />
-                                  </span>
-                                </span>
-                                {isCardOpen ? (
-                                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                                ) : (
-                                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                                )}
-                              </button>
-
-                              <div className="accordion-grid" data-open={isCardOpen ? 'true' : 'false'}>
-                                <div className="accordion-inner">
-                                  <div className="pt-4 space-y-4">
-                                    <div>
-                                      <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                                        <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Performance Rate</span>
-                                        <span className="font-mono">{m.performanceRate}%</span>
-                                      </div>
-                                      <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                                        <div
-                                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                                          style={{ width: `${m.performanceRate}%` }}
-                                        />
-                                      </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3">
-                                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
-                                        <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Active</span>
-                                        <span className="text-xl font-extrabold"><AnimatedNumber value={m.activeTasks} /></span>
-                                      </div>
-                                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
-                                        <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Score</span>
-                                        <span className="text-xl font-extrabold text-emerald-500"><AnimatedNumber value={m.score} /></span>
-                                      </div>
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                      <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                                        Recent Tasks ({memberTasks.length})
-                                      </span>
-                                      {memberTasks.length === 0 ? (
-                                        <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/30 text-[11px] text-zinc-400 text-center">
-                                          No tasks assigned yet
-                                        </div>
-                                      ) : (
-                                        memberTasks.slice(0, 5).map((t, idx) => (
-                                          <div
-                                            key={idx}
-                                            className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 text-xs flex items-center justify-between gap-2"
-                                          >
-                                            <span className="font-semibold truncate min-w-0">
-                                              {t.title} <span className="text-[10px] opacity-60">({t.id})</span>
-                                            </span>
-                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
-                                              {t.status}
-                                            </span>
-                                          </div>
-                                        ))
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                {(() => {
-                                  const att = attendance.find((a) => a.name.toLowerCase() === m.name.toLowerCase());
-                                  const isPresent = att?.status === 'PRESENT';
-                                  return (
-                                    <button
-                                      onClick={() => navigateToTab('Attendance', { search: m.name })}
-                                      title="View in Attendance"
-                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors whitespace-nowrap ${isPresent
-                                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20'
-                                        : 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20 hover:text-zinc-200'
-                                        }`}
-                                    >
-                                      {att?.status || 'OFFLINE'}
-                                    </button>
-                                  );
-                                })()}
-                                <button
-                                  onClick={() => navigateToTab('Tasks', { search: m.name })}
-                                  className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 whitespace-nowrap"
-                                >
-                                  View Tasks
-                                </button>
-                              </div>
-                              <button
-                                onClick={() => onOpenTaskModal({ assignee: m.name })}
-                                className="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap"
-                              >
-                                Assign Task
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <TeamRosterView
+                    members={members}
+                    filteredMembers={filteredMembers}
+                    attendance={attendance}
+                    currentUser={currentUser}
+                    isDark={isDark}
+                    onOpenMemberModal={onOpenMemberModal}
+                    onDeleteMember={onDeleteMember}
+                    onOpenTaskModal={onOpenTaskModal}
+                    navigateToTab={navigateToTab}
+                  />
                 )}
 
                 {/* =================================================== */}
@@ -1962,88 +1723,135 @@ export default function FluentaApp({
                         />
                       </div>
                     ) : (
-                      <div className="space-y-4">
-                        {filteredPosts.length === 0 ? (
-                          <div className={`p-10 rounded-3xl border text-center text-xs text-zinc-400 ${
-                            isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-                          }`}>
-                            No posts found matching your filters.
-                          </div>
-                        ) : (
-                          filteredPosts.map((p) => (
+                      <div className="space-y-6">
+                        {(() => {
+                          const groupsMap = new Map();
+                          filteredPosts.forEach((p) => {
+                            const key = p.dayLabel || p.date || 'SCHEDULED';
+                            if (!groupsMap.has(key)) {
+                              groupsMap.set(key, { day: key, badge: p.badge || 'POSTS', items: [] });
+                            }
+                            groupsMap.get(key).items.push(p);
+                          });
+                          const groups = Array.from(groupsMap.values());
+                          if (groups.length === 0) {
+                            return (
+                              <div className={`p-10 rounded-3xl border text-center text-xs text-zinc-400 ${
+                                isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                              }`}>
+                                No posts match this filter yet. Click <strong>+ Track Post</strong> to schedule one.
+                              </div>
+                            );
+                          }
+                          return groups.map(({ day, badge, items: dayPosts }) => (
                             <div
-                              key={p.id}
-                              className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+                              key={day}
+                              className={`rounded-3xl border shadow-xl overflow-hidden ${
                                 isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
                               }`}
                             >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400">
-                                    {p.company}
-                                  </span>
-                                  <span className="text-[10px] font-mono text-zinc-400">{p.contentId}</span>
+                              <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 dark:border-white/5 bg-zinc-50 dark:bg-[#13141c]">
+                                <div className="flex items-center gap-2.5 sm:gap-3">
+                                  <Calendar className="w-4 h-4 text-indigo-400 shrink-0" />
+                                  <h2 className="text-sm font-extrabold">{day}</h2>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/20">{badge}</span>
                                 </div>
-                                <div className="text-sm font-extrabold mt-1 truncate">{p.title}</div>
-                                <div className="text-[11px] text-zinc-400 mt-0.5">
-                                  {p.date} • {p.time} • {p.assignedTo}
-                                </div>
+                                <span className="text-xs font-mono text-zinc-400">{dayPosts.length} POST{dayPosts.length === 1 ? '' : 'S'} SCHEDULED</span>
                               </div>
-                              <div className="flex items-center gap-2">
-                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                                  String(p.status || '').toUpperCase() === 'POSTED'
-                                    ? 'bg-emerald-500/15 text-emerald-400'
-                                    : 'bg-sky-500/15 text-sky-400'
-                                }`}>
-                                  {p.status}
-                                </span>
-                                {p.liveLink && (
-                                  <a
-                                    href={p.liveLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-600 text-white"
-                                  >
-                                    Link
-                                  </a>
-                                )}
+
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left text-xs min-w-[780px]">
+                                  <thead>
+                                    <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                                      <th className="py-3.5 px-6">Company / Brand</th>
+                                      <th className="py-3.5 px-6">Content ID &amp; Title</th>
+                                      <th className="py-3.5 px-6">Posting Time</th>
+                                      <th className="py-3.5 px-6">Type</th>
+                                      <th className="py-3.5 px-6">Assigned To</th>
+                                      <th className="py-3.5 px-6">Status</th>
+                                      <th className="py-3.5 px-6 text-right">Live Asset</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
+                                    {dayPosts.map((post) => (
+                                      <tr key={post.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                                        <td className="py-4 px-6 font-bold">{post.company}</td>
+                                        <td className="py-4 px-6">
+                                          <span className="font-bold text-indigo-400">{post.contentId}</span>
+                                          <div className="text-[11px] text-zinc-400">{post.title}</div>
+                                        </td>
+                                        <td className="py-4 px-6 font-mono text-zinc-500 whitespace-nowrap">🕒 {post.time || '—'}</td>
+                                        <td className="py-4 px-6 font-bold uppercase text-[10px]">{post.type}</td>
+                                        <td className="py-4 px-6">
+                                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                            {post.assignedTo || 'Unassigned'}
+                                          </span>
+                                        </td>
+                                        <td className="py-4 px-6">
+                                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                                            String(post.status || '').toUpperCase() === 'POSTED'
+                                              ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                              : 'bg-sky-500/15 text-sky-400'
+                                          }`}>
+                                            {post.status || 'SCHEDULED'}
+                                          </span>
+                                        </td>
+                                        <td className="py-4 px-6 text-right">
+                                          {post.liveLink ? (
+                                            <a
+                                              href={post.liveLink}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="px-3 py-1 rounded-full text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white inline-flex items-center gap-1 shadow-sm whitespace-nowrap"
+                                            >
+                                              <span>Live Link</span>
+                                              <ExternalLink className="w-3 h-3" />
+                                            </a>
+                                          ) : (
+                                            <span className="text-[11px] text-zinc-500">—</span>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
                               </div>
                             </div>
-                          ))
-                        )}
+                          ));
+                        })()}
                       </div>
                     )}
                   </div>
                 )}
 
-                        {/* =================================================== */}
-                        {/* VIEW 5: TIME OFF                                    */}
-                        {/* =================================================== */}
-                        {activeTab === 'Time Off' && (
-                          <div className="space-y-6">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                              <div>
-                                <h1 className="text-3xl font-extrabold tracking-tight">Time Off Requests</h1>
-                                <p className="text-xs text-zinc-400 mt-1">
-                                  {effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN'
-                                    ? 'Review team leaves, approvals, and status tracking'
-                                    : 'Apply for leave and track your approval status live'}
-                                </p>
-                              </div>
+                {/* =================================================== */}
+                {/* VIEW 5: TIME OFF                                    */}
+                {/* =================================================== */}
+                {activeTab === 'Time Off' && (
+                  <div className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h1 className="text-3xl font-extrabold tracking-tight">Time Off Requests</h1>
+                        <p className="text-xs text-zinc-400 mt-1">
+                          {effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN'
+                            ? 'Review team leaves, approvals, and status tracking'
+                            : 'Apply for leave and track your approval status live'}
+                        </p>
+                      </div>
 
-                              <button
-                                onClick={() => {
-                                  if (!showLeaveForm && currentUser?.name) {
-                                    setLeaveForm((prev) => ({ ...prev, user: currentUser.name.toUpperCase() }));
-                                  }
-                                  setShowLeaveForm(prev => !prev);
-                                }}
-                                className="px-4 py-2 rounded-full text-xs font-bold bg-purple-600 text-white shadow-md flex items-center gap-1.5"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>{showLeaveForm ? 'Close Form' : 'Request Leave'}</span>
-                              </button>
-                            </div>
+                      <button
+                        onClick={() => {
+                          if (!showLeaveForm && currentUser?.name) {
+                            setLeaveForm((prev) => ({ ...prev, user: currentUser.name.toUpperCase() }));
+                          }
+                          setShowLeaveForm(prev => !prev);
+                        }}
+                        className="px-4 py-2 rounded-full text-xs font-bold bg-purple-600 text-white shadow-md flex items-center gap-1.5"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{showLeaveForm ? 'Close Form' : 'Request Leave'}</span>
+                      </button>
+                    </div>
 
                     {/* Leave Request Submission Form */}
                     {showLeaveForm && (
@@ -2157,478 +1965,476 @@ export default function FluentaApp({
 
                     <div className="space-y-4">
                       {timeOffList.length === 0 && (
-                        <div className={`p-10 rounded-3xl border text-center text-xs text-zinc-400 ${
-                          isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-                        }`}>
+                        <div className={`p-10 rounded-3xl border text-center text-xs text-zinc-400 ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                          }`}>
                           No leave requests yet. Click <strong>+ Request Leave</strong> above to submit one.
                         </div>
                       )}
                       {timeOffList.map((item) => {
                         const canApprove = effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN';
                         return (
-                        <div
-                          key={item.id}
-                          className={`p-6 rounded-3xl border shadow-xl space-y-4 ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-                            }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-2xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
-                                <Calendar className="w-5 h-5" />
+                          <div
+                            key={item.id}
+                            className={`p-6 rounded-3xl border shadow-xl space-y-4 ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                              }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-2xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
+                                  <Calendar className="w-5 h-5" />
+                                </div>
+                                <div>
+                                  <h3 className="font-extrabold text-base">{item.user}</h3>
+                                  <p className="text-xs text-zinc-400">{item.from} – {item.to} • {item.days} Days</p>
+                                </div>
                               </div>
-                              <div>
-                                <h3 className="font-extrabold text-base">{item.user}</h3>
-                                <p className="text-xs text-zinc-400">{item.from} – {item.to} • {item.days} Days</p>
-                              </div>
+
+                              <span className={`px-3 py-1 rounded-full text-xs font-bold ${item.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : item.status === 'PENDING' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                }`}>
+                                {item.status}
+                              </span>
                             </div>
 
-                            <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                              item.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : item.status === 'PENDING' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                            }`}>
-                              {item.status}
-                            </span>
+                            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-xs italic text-zinc-600 dark:text-zinc-300">
+                              "{item.reason}"
+                            </div>
+
+                            {canApprove ? (
+                              <div className="flex flex-wrap items-center gap-3 pt-2">
+                                <button
+                                  onClick={() => onUpdateTimeOffStatus(item.id, 'APPROVED')}
+                                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${item.status === 'APPROVED' ? 'bg-emerald-600 text-white' : 'border border-emerald-500/40 text-emerald-600'
+                                    }`}
+                                >
+                                  APPROVE
+                                </button>
+                                <button
+                                  onClick={() => onUpdateTimeOffStatus(item.id, 'PENDING')}
+                                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${item.status === 'PENDING' ? 'bg-amber-500 text-white' : 'border border-amber-500/40 text-amber-500'
+                                    }`}
+                                >
+                                  SET PENDING
+                                </button>
+                                <button
+                                  onClick={() => onUpdateTimeOffStatus(item.id, 'REJECTED')}
+                                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${item.status === 'REJECTED' ? 'bg-rose-600 text-white' : 'border border-rose-500/40 text-rose-500'
+                                    }`}
+                                >
+                                  ✕ REJECTED
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="pt-2 text-[11px] font-semibold text-zinc-400">
+                                {item.status === 'APPROVED'
+                                  ? `✓ Approved${item.reviewedBy ? ` by ${item.reviewedBy}` : ''}`
+                                  : item.status === 'REJECTED'
+                                    ? `✕ Rejected${item.reviewedBy ? ` by ${item.reviewedBy}` : ''}`
+                                    : '⏳ Waiting for Admin review'}
+                              </div>
+                            )}
                           </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-                          <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-xs italic text-zinc-600 dark:text-zinc-300">
-                            "{item.reason}"
+                {/* =================================================== */}
+                {/* VIEW 7: BRANDS                                      */}
+                {/* =================================================== */}
+                {activeTab === 'Brands' && (
+                  <BrandSyncView
+                    clients={scopedClients}
+                    tasks={scopedTasks}
+                    posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
+                    reels={deptScope.hasRole('SOCIAL MEDIA') ? reels : []}
+                    adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
+                    calendarEvents={calendarEvents}
+                    isDark={isDark}
+                    searchQuery={searchQuery}
+                    onOpenClientModal={onOpenClientModal}
+                    onDeleteClient={onDeleteClient}
+                    onIncreaseClientProgress={handleIncreaseClientProgress}
+                    onMarkClientDelivered={handleMarkClientDelivered}
+                    onUpdateClientEstDate={handleUpdateClientEstDate}
+                    onOpenTaskModal={onOpenTaskModal}
+                    onOpenPostModal={onOpenPostModal}
+                    onNavigateTab={navigateToTab}
+                  />
+                )}
+
+                {/* =================================================== */}
+                {/* VIEW 8: ATTENDANCE HQ                               */}
+                {/* =================================================== */}
+                {activeTab === 'Attendance' && (
+                  <div className="space-y-6 animate-in fade-in-50 duration-300">
+                    <AttendanceMonSatView
+                      attendance={attendance}
+                      attendanceLogs={attendanceLogs}
+                      timeOffList={timeOffList}
+                      isDark={isDark}
+                      searchQuery={searchQuery}
+                      canManageAttendance={effectiveHasPerm('manage_attendance') || currentUser?.role === 'ADMIN'}
+                      currentUserName={currentUser?.name || ''}
+                      onMarkDailyAttendance={onMarkDailyAttendance}
+                    />
+
+                    {/* Employee / Intern Leave Request Submission & Status */}
+                    <div className={`p-6 rounded-3xl border shadow-xl space-y-5 ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                      }`}>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-lg font-extrabold tracking-tight">Request Leave</h2>
+                          <p className="text-xs text-zinc-400 mt-0.5">
+                            Submit a time-off request for Admin approval and track your request status
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setLeaveForm((prev) => ({
+                              ...prev,
+                              user: (currentUser?.name || prev.user || 'MEMBER').toUpperCase()
+                            }));
+                            setShowLeaveForm((prev) => !prev);
+                          }}
+                          className="px-4 py-2 rounded-full text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-md flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{showLeaveForm ? 'Close Form' : 'Request Leave'}</span>
+                        </button>
+                      </div>
+
+                      {showLeaveForm && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!leaveForm.from || !leaveForm.to || !leaveForm.reason) {
+                              alert('Please complete all leave fields.');
+                              return;
+                            }
+                            const requesterName = (
+                              currentUser?.role === 'ADMIN' || effectiveHasPerm('approve_timeoff')
+                                ? leaveForm.user
+                                : (currentUser?.name || leaveForm.user)
+                            ).toUpperCase();
+                            if (onAddLeaveRequest) {
+                              onAddLeaveRequest({
+                                id: Date.now(),
+                                user: requesterName,
+                                from: leaveForm.from,
+                                to: leaveForm.to,
+                                days: Number(leaveForm.days) || 1,
+                                reason: leaveForm.reason,
+                                status: 'PENDING'
+                              });
+                            }
+                            setShowLeaveForm(false);
+                            setLeaveForm({ user: (currentUser?.name || 'MEMBER').toUpperCase(), from: '', to: '', days: 1, reason: '' });
+                          }}
+                          className={`p-5 rounded-2xl border space-y-4 ${isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200'
+                            }`}
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div>
+                              <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Member</label>
+                              {currentUser?.role === 'ADMIN' || effectiveHasPerm('approve_timeoff') ? (
+                                <select
+                                  value={leaveForm.user}
+                                  onChange={(e) => setLeaveForm({ ...leaveForm, user: e.target.value })}
+                                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                                >
+                                  {members.map(m => (
+                                    <option key={m.id} value={m.name.toUpperCase()}>{m.name.toUpperCase()}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={(currentUser?.name || '').toUpperCase()}
+                                  className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-800/70 border border-zinc-200 dark:border-white/5 text-zinc-500 font-bold"
+                                />
+                              )}
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">From Date</label>
+                              <input
+                                type="date"
+                                value={leaveForm.from}
+                                onChange={(e) => setLeaveForm({ ...leaveForm, from: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">To Date</label>
+                              <input
+                                type="date"
+                                value={leaveForm.to}
+                                onChange={(e) => setLeaveForm({ ...leaveForm, to: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Total Days</label>
+                              <input
+                                type="number"
+                                min="1"
+                                value={leaveForm.days}
+                                onChange={(e) => setLeaveForm({ ...leaveForm, days: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                                required
+                              />
+                            </div>
                           </div>
+                          <div>
+                            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Reason</label>
+                            <input
+                              type="text"
+                              placeholder="E.g., Medical appointment, Family obligation..."
+                              value={leaveForm.reason}
+                              onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                              required
+                            />
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setShowLeaveForm(false)}
+                              className="px-4 py-1.5 rounded-full text-xs font-bold bg-zinc-200 dark:bg-zinc-800"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 py-1.5 rounded-full text-xs font-bold bg-purple-600 text-white"
+                            >
+                              Submit Request
+                            </button>
+                          </div>
+                        </form>
+                      )}
 
-                                                    {canApprove ? (
-                                                      <div className="flex flex-wrap items-center gap-3 pt-2">
-                                                        <button
-                                                          onClick={() => onUpdateTimeOffStatus(item.id, 'APPROVED')}
-                                                          className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${item.status === 'APPROVED' ? 'bg-emerald-600 text-white' : 'border border-emerald-500/40 text-emerald-600'
-                                                            }`}
-                                                        >
-                                                          APPROVE
-                                                        </button>
-                                                        <button
-                                                          onClick={() => onUpdateTimeOffStatus(item.id, 'PENDING')}
-                                                          className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${item.status === 'PENDING' ? 'bg-amber-500 text-white' : 'border border-amber-500/40 text-amber-500'
-                                                            }`}
-                                                        >
-                                                          SET PENDING
-                                                        </button>
-                                                        <button
-                                                          onClick={() => onUpdateTimeOffStatus(item.id, 'REJECTED')}
-                                                          className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${item.status === 'REJECTED' ? 'bg-rose-600 text-white' : 'border border-rose-500/40 text-rose-500'
-                                                            }`}
-                                                        >
-                                                          ✕ REJECTED
-                                                        </button>
-                                                      </div>
-                                                    ) : (
-                                                      <div className="pt-2 text-[11px] font-semibold text-zinc-400">
-                                                        {item.status === 'APPROVED'
-                                                          ? `✓ Approved${item.reviewedBy ? ` by ${item.reviewedBy}` : ''}`
-                                                          : item.status === 'REJECTED'
-                                                            ? `✕ Rejected${item.reviewedBy ? ` by ${item.reviewedBy}` : ''}`
-                                                            : '⏳ Waiting for Admin review'}
-                                                      </div>
-                                                    )}
-                                                  </div>
-                                                  );
-              })}
-                                                </div>
-          </div>
-        )}
+                      {(() => {
+                        const myRequests = (effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN')
+                          ? timeOffList
+                          : timeOffList.filter(
+                            (item) => String(item.user || '').toUpperCase() === String(currentUser?.name || '').toUpperCase()
+                          );
+                        if (myRequests.length === 0) {
+                          return (
+                            <p className="text-xs text-zinc-400">No leave requests submitted yet.</p>
+                          );
+                        }
+                        return (
+                          <div className="space-y-2.5">
+                            {myRequests.map((item) => (
+                              <div
+                                key={item.id}
+                                className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200/70'
+                                  }`}
+                              >
+                                <div>
+                                  <div className="text-xs font-extrabold">
+                                    {item.user} • <span className="font-mono text-zinc-400">{item.from} – {item.to} ({item.days}d)</span>
+                                  </div>
+                                  <div className="text-[11px] text-zinc-400 italic mt-0.5">"{item.reason}"</div>
+                                </div>
+                                <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${item.status === 'APPROVED'
+                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : item.status === 'PENDING'
+                                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                                    : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                  }`}>
+                                  {item.status}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                )}
+                {/* =================================================== */}
+                {/* VIEW: CALENDAR & EVENTS                             */}
+                {/* =================================================== */}
+                {(activeTab === 'Calendar' || activeTab === 'Events') && (
+                  <CalendarEventsView
+                    mode={activeTab === 'Events' ? 'events' : 'calendar'}
+                    theme="fluenta"
+                    isDark={isDark}
+                    searchQuery={searchQuery}
+                    calendarEvents={calendarEvents}
+                    tasks={scopedTasks}
+                    posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
+                    timeOffList={timeOffList}
+                    clients={scopedClients}
+                    adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
+                    onOpenEventModal={onOpenEventModal}
+                    onDeleteEvent={onDeleteEvent}
+                    onUpdateEventStatus={onUpdateEventStatus}
+                    onOpenTaskModal={onOpenTaskModal}
+                    onOpenCampaignModal={onOpenCampaignModal}
+                  />
+                )}
 
-                                            {/* =================================================== */}
-                                            {/* VIEW 7: BRANDS                                      */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Brands' && (
-                                              <BrandSyncView
-                                                clients={scopedClients}
-                                                tasks={scopedTasks}
-                                                posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
-                                                reels={deptScope.hasRole('SOCIAL MEDIA') ? reels : []}
-                                                adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
-                                                calendarEvents={calendarEvents}
-                                                isDark={isDark}
-                                                searchQuery={searchQuery}
-                                                onOpenClientModal={onOpenClientModal}
-                                                onDeleteClient={onDeleteClient}
-                                                onIncreaseClientProgress={handleIncreaseClientProgress}
-                                                onMarkClientDelivered={handleMarkClientDelivered}
-                                                onUpdateClientEstDate={handleUpdateClientEstDate}
-                                                onOpenTaskModal={onOpenTaskModal}
-                                                onOpenPostModal={onOpenPostModal}
-                                                onNavigateTab={navigateToTab}
-                                              />
-                                            )}
+                {/* =================================================== */}
+                {/* VIEW: CAMPAIGNS / ADS                               */}
+                {/* =================================================== */}
+                {activeTab === 'Campaigns / Ads' && (
+                  <CampaignsAdsView
+                    adCampaigns={adCampaigns}
+                    adDailyLogs={adDailyLogs}
+                    adFunnelRows={adFunnelRows}
+                    appAcquisitionLogs={appAcquisitionLogs}
+                    tasks={tasks}
+                    posts={posts}
+                    reels={reels}
+                    clients={clientUnits}
+                    calendarEvents={calendarEvents}
+                    initialSelectedView={pendingCampaignView}
+                    onClearInitialView={() => setPendingCampaignView(null)}
+                    onNavigateTab={navigateToTab}
+                    isDark={isDark}
+                    searchQuery={searchQuery}
+                    onOpenCampaignModal={onOpenCampaignModal}
+                    onSaveCampaign={onSaveCampaign}
+                    onInlineUpdateCampaign={onInlineUpdateCampaign}
+                    onDeleteCampaign={onDeleteCampaign}
+                    onAddDailyLog={onAddDailyLog}
+                    onUpdateDailyLog={onUpdateDailyLog}
+                    onDeleteDailyLog={onDeleteDailyLog}
+                    onUpdateFunnelRow={onUpdateFunnelRow}
+                    onAddAcquisitionRow={onAddAcquisitionRow}
+                    onUpdateAcquisitionRow={onUpdateAcquisitionRow}
+                    onDeleteAcquisitionRow={onDeleteAcquisitionRow}
+                  />
+                )}
 
-                                            {/* =================================================== */}
-                                            {/* VIEW 8: ATTENDANCE HQ                               */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Attendance' && (
-                                              <div className="space-y-6 animate-in fade-in-50 duration-300">
-                                                <AttendanceMonSatView
-                                                  attendance={attendance}
-                                                  attendanceLogs={attendanceLogs}
-                                                  timeOffList={timeOffList}
-                                                  isDark={isDark}
-                                                  searchQuery={searchQuery}
-                                                  canManageAttendance={effectiveHasPerm('manage_attendance') || currentUser?.role === 'ADMIN'}
-                                                  currentUserName={currentUser?.name || ''}
-                                                  onMarkDailyAttendance={onMarkDailyAttendance}
-                                                />
+                {/* =================================================== */}
+                {/* VIEW: TECH DEVELOPMENT TRACKER                      */}
+                {/* =================================================== */}
+                {activeTab === 'Dev Tracker' && (effectiveHasPerm('view_dev_tracker') || currentUser?.role === 'ADMIN') && (
+                  <DevTrackerView
+                    devProjects={devProjects}
+                    clients={clients}
+                    members={members}
+                    canManage={effectiveHasPerm('manage_dev_tracker') || currentUser?.role === 'ADMIN'}
+                    isDark={isDark}
+                    searchQuery={searchQuery}
+                    onCreateProject={onCreateDevProject}
+                    onUpdateProject={onUpdateDevProject}
+                    onAddUpdate={onAddDevProjectUpdate}
+                    onDeleteProject={onDeleteDevProject}
+                  />
+                )}
 
-                                                {/* Employee / Intern Leave Request Submission & Status */}
-                                                <div className={`p-6 rounded-3xl border shadow-xl space-y-5 ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
-                                                  }`}>
-                                                  <div className="flex flex-wrap items-center justify-between gap-3">
-                                                    <div>
-                                                      <h2 className="text-lg font-extrabold tracking-tight">Request Leave</h2>
-                                                      <p className="text-xs text-zinc-400 mt-0.5">
-                                                        Submit a time-off request for Admin approval and track your request status
-                                                      </p>
-                                                    </div>
-                                                    <button
-                                                      onClick={() => {
-                                                        setLeaveForm((prev) => ({
-                                                          ...prev,
-                                                          user: (currentUser?.name || prev.user || 'MEMBER').toUpperCase()
-                                                        }));
-                                                        setShowLeaveForm((prev) => !prev);
-                                                      }}
-                                                      className="px-4 py-2 rounded-full text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-md flex items-center gap-1.5"
-                                                    >
-                                                      <Plus className="w-3.5 h-3.5" />
-                                                      <span>{showLeaveForm ? 'Close Form' : 'Request Leave'}</span>
-                                                    </button>
-                                                  </div>
+                {/* =================================================== */}
+                {/* VIEW: SALARY & PAYROLL (ADMIN ONLY)                 */}
+                {/* =================================================== */}
+                {activeTab === 'Salary' && currentUser?.role === 'ADMIN' && (
+                  <SalaryManagementView
+                    salaries={salaries}
+                    isDark={isDark}
+                    searchQuery={searchQuery}
+                    onUpsertSalary={onUpsertSalary}
+                  />
+                )}
 
-                                                  {showLeaveForm && (
-                                                    <form
-                                                      onSubmit={(e) => {
-                                                        e.preventDefault();
-                                                        if (!leaveForm.from || !leaveForm.to || !leaveForm.reason) {
-                                                          alert('Please complete all leave fields.');
-                                                          return;
-                                                        }
-                                                        const requesterName = (
-                                                          currentUser?.role === 'ADMIN' || effectiveHasPerm('approve_timeoff')
-                                                            ? leaveForm.user
-                                                            : (currentUser?.name || leaveForm.user)
-                                                        ).toUpperCase();
-                                                        if (onAddLeaveRequest) {
-                                                          onAddLeaveRequest({
-                                                            id: Date.now(),
-                                                            user: requesterName,
-                                                            from: leaveForm.from,
-                                                            to: leaveForm.to,
-                                                            days: Number(leaveForm.days) || 1,
-                                                            reason: leaveForm.reason,
-                                                            status: 'PENDING'
-                                                          });
-                                                        }
-                                                        setShowLeaveForm(false);
-                                                        setLeaveForm({ user: (currentUser?.name || 'MEMBER').toUpperCase(), from: '', to: '', days: 1, reason: '' });
-                                                      }}
-                                                      className={`p-5 rounded-2xl border space-y-4 ${isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200'
-                                                        }`}
-                                                    >
-                                                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                                                        <div>
-                                                          <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Member</label>
-                                                          {currentUser?.role === 'ADMIN' || effectiveHasPerm('approve_timeoff') ? (
-                                                            <select
-                                                              value={leaveForm.user}
-                                                              onChange={(e) => setLeaveForm({ ...leaveForm, user: e.target.value })}
-                                                              className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
-                                                            >
-                                                              {members.map(m => (
-                                                                <option key={m.id} value={m.name.toUpperCase()}>{m.name.toUpperCase()}</option>
-                                                              ))}
-                                                            </select>
-                                                          ) : (
-                                                            <input
-                                                              type="text"
-                                                              readOnly
-                                                              value={(currentUser?.name || '').toUpperCase()}
-                                                              className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-800/70 border border-zinc-200 dark:border-white/5 text-zinc-500 font-bold"
-                                                            />
-                                                          )}
-                                                        </div>
-                                                        <div>
-                                                          <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">From Date</label>
-                                                          <input
-                                                            type="date"
-                                                            value={leaveForm.from}
-                                                            onChange={(e) => setLeaveForm({ ...leaveForm, from: e.target.value })}
-                                                            className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
-                                                            required
-                                                          />
-                                                        </div>
-                                                        <div>
-                                                          <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">To Date</label>
-                                                          <input
-                                                            type="date"
-                                                            value={leaveForm.to}
-                                                            onChange={(e) => setLeaveForm({ ...leaveForm, to: e.target.value })}
-                                                            className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
-                                                            required
-                                                          />
-                                                        </div>
-                                                        <div>
-                                                          <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Total Days</label>
-                                                          <input
-                                                            type="number"
-                                                            min="1"
-                                                            value={leaveForm.days}
-                                                            onChange={(e) => setLeaveForm({ ...leaveForm, days: e.target.value })}
-                                                            className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
-                                                            required
-                                                          />
-                                                        </div>
-                                                      </div>
-                                                      <div>
-                                                        <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Reason</label>
-                                                        <input
-                                                          type="text"
-                                                          placeholder="E.g., Medical appointment, Family obligation..."
-                                                          value={leaveForm.reason}
-                                                          onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
-                                                          className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
-                                                          required
-                                                        />
-                                                      </div>
-                                                      <div className="flex justify-end gap-2">
-                                                        <button
-                                                          type="button"
-                                                          onClick={() => setShowLeaveForm(false)}
-                                                          className="px-4 py-1.5 rounded-full text-xs font-bold bg-zinc-200 dark:bg-zinc-800"
-                                                        >
-                                                          Cancel
-                                                        </button>
-                                                        <button
-                                                          type="submit"
-                                                          className="px-4 py-1.5 rounded-full text-xs font-bold bg-purple-600 text-white"
-                                                        >
-                                                          Submit Request
-                                                        </button>
-                                                      </div>
-                                                    </form>
-                                                  )}
+                {/* =================================================== */}
+                {/* VIEW: PERSONAL NOTEPAD (PRIVATE PER USER)           */}
+                {/* =================================================== */}
+                {activeTab === 'Chat' && (
+                  <TeamChatView
+                    isDark={isDark}
+                    currentUser={currentUser}
+                    members={members}
+                  />
+                )}
 
-                                                  {(() => {
-                                                    const myRequests = (effectiveHasPerm('approve_timeoff') || currentUser?.role === 'ADMIN')
-                                                      ? timeOffList
-                                                      : timeOffList.filter(
-                                                        (item) => String(item.user || '').toUpperCase() === String(currentUser?.name || '').toUpperCase()
-                                                      );
-                                                    if (myRequests.length === 0) {
-                                                      return (
-                                                        <p className="text-xs text-zinc-400">No leave requests submitted yet.</p>
-                                                      );
-                                                    }
-                                                    return (
-                                                      <div className="space-y-2.5">
-                                                        {myRequests.map((item) => (
-                                                          <div
-                                                            key={item.id}
-                                                            className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200/70'
-                                                              }`}
-                                                          >
-                                                            <div>
-                                                              <div className="text-xs font-extrabold">
-                                                                {item.user} • <span className="font-mono text-zinc-400">{item.from} – {item.to} ({item.days}d)</span>
-                                                              </div>
-                                                              <div className="text-[11px] text-zinc-400 italic mt-0.5">"{item.reason}"</div>
-                                                            </div>
-                                                            <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${item.status === 'APPROVED'
-                                                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                                                              : item.status === 'PENDING'
-                                                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                                                                : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                                                              }`}>
-                                                              {item.status}
-                                                            </span>
-                                                          </div>
-                                                        ))}
-                                                      </div>
-                                                    );
-                                                  })()}
-                                                </div>
-                                              </div>
-                                            )}
-                                            {/* =================================================== */}
-                                            {/* VIEW: CALENDAR & EVENTS                             */}
-                                            {/* =================================================== */}
-                                            {(activeTab === 'Calendar' || activeTab === 'Events') && (
-                                              <CalendarEventsView
-                                                mode={activeTab === 'Events' ? 'events' : 'calendar'}
-                                                theme="fluenta"
-                                                isDark={isDark}
-                                                searchQuery={searchQuery}
-                                                calendarEvents={calendarEvents}
-                                                tasks={scopedTasks}
-                                                posts={deptScope.hasRole('SOCIAL MEDIA') ? posts : []}
-                                                timeOffList={timeOffList}
-                                                clients={scopedClients}
-                                                adCampaigns={deptScope.hasRole('MARKETING') ? adCampaigns : []}
-                                                onOpenEventModal={onOpenEventModal}
-                                                onDeleteEvent={onDeleteEvent}
-                                                onUpdateEventStatus={onUpdateEventStatus}
-                                                onOpenTaskModal={onOpenTaskModal}
-                                                onOpenCampaignModal={onOpenCampaignModal}
-                                              />
-                                            )}
+                {activeTab === 'Notepad' && (
+                  <NotepadView
+                    isDark={isDark}
+                    currentUser={currentUser}
+                    members={members}
+                  />
+                )}
 
-                                            {/* =================================================== */}
-                                            {/* VIEW: CAMPAIGNS / ADS                               */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Campaigns / Ads' && (
-                                              <CampaignsAdsView
-                                                adCampaigns={adCampaigns}
-                                                adDailyLogs={adDailyLogs}
-                                                adFunnelRows={adFunnelRows}
-                                                appAcquisitionLogs={appAcquisitionLogs}
-                                                tasks={tasks}
-                                                posts={posts}
-                                                reels={reels}
-                                                clients={clientUnits}
-                                                calendarEvents={calendarEvents}
-                                                initialSelectedView={pendingCampaignView}
-                                                onClearInitialView={() => setPendingCampaignView(null)}
-                                                onNavigateTab={navigateToTab}
-                                                isDark={isDark}
-                                                searchQuery={searchQuery}
-                                                onOpenCampaignModal={onOpenCampaignModal}
-                                                onSaveCampaign={onSaveCampaign}
-                                                onInlineUpdateCampaign={onInlineUpdateCampaign}
-                                                onDeleteCampaign={onDeleteCampaign}
-                                                onAddDailyLog={onAddDailyLog}
-                                                onUpdateDailyLog={onUpdateDailyLog}
-                                                onDeleteDailyLog={onDeleteDailyLog}
-                                                onUpdateFunnelRow={onUpdateFunnelRow}
-                                                onAddAcquisitionRow={onAddAcquisitionRow}
-                                                onUpdateAcquisitionRow={onUpdateAcquisitionRow}
-                                                onDeleteAcquisitionRow={onDeleteAcquisitionRow}
-                                              />
-                                            )}
+                {/* =================================================== */}
+                {/* VIEW: VIDEO MEETINGS (JITSI / 8x8.VC)              */}
+                {/* =================================================== */}
+                {activeTab === 'Meetings' && (
+                  <MeetingsView
+                    meetings={meetings}
+                    members={members}
+                    adminUsers={adminUsers}
+                    currentUser={currentUser}
+                    isDark={isDark}
+                    onCreateMeeting={onCreateMeeting}
+                    onJoinMeeting={onJoinMeeting}
+                    onEndMeeting={onEndMeeting}
+                    onDeleteMeeting={onDeleteMeeting}
+                  />
+                )}
 
-                                            {/* =================================================== */}
-                                            {/* VIEW: TECH DEVELOPMENT TRACKER                      */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Dev Tracker' && (effectiveHasPerm('view_dev_tracker') || currentUser?.role === 'ADMIN') && (
-                                              <DevTrackerView
-                                                devProjects={devProjects}
-                                                clients={clients}
-                                                members={members}
-                                                canManage={effectiveHasPerm('manage_dev_tracker') || currentUser?.role === 'ADMIN'}
-                                                isDark={isDark}
-                                                searchQuery={searchQuery}
-                                                onCreateProject={onCreateDevProject}
-                                                onUpdateProject={onUpdateDevProject}
-                                                onAddUpdate={onAddDevProjectUpdate}
-                                                onDeleteProject={onDeleteDevProject}
-                                              />
-                                            )}
+                {/* =================================================== */}
+                {/* VIEW: ACCESS CONTROL & GOOGLE ALLOWLIST (ADMIN)     */}
+                {/* =================================================== */}
+                {activeTab === 'Access Control' && currentUser?.role === 'ADMIN' && (
+                  <AccessControlView
+                    adminUsers={adminUsers}
+                    auditLogs={auditLogs}
+                    currentUser={currentUser}
+                    isDark={isDark}
+                    googleClientId={googleClientId}
+                    searchQuery={searchQuery}
+                    onNavigateTab={navigateToTab}
+                    onCreateAdminUser={onCreateAdminUser}
+                    onUpdateUserAccess={onUpdateUserAccess}
+                    onDeleteAdminUser={onDeleteAdminUser}
+                  />
+                )}
 
-                                            {/* =================================================== */}
-                                            {/* VIEW: SALARY & PAYROLL (ADMIN ONLY)                 */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Salary' && currentUser?.role === 'ADMIN' && (
-                                              <SalaryManagementView
-                                                salaries={salaries}
-                                                isDark={isDark}
-                                                searchQuery={searchQuery}
-                                                onUpsertSalary={onUpsertSalary}
-                                              />
-                                            )}
+                {/* =================================================== */}
+                {/* VIEW 9: COMPANY AUDIT LOG (LIVE MONITORING)         */}
+                {/* =================================================== */}
+                {activeTab === 'Audit Log' && (
+                  <div className="space-y-6 animate-in fade-in-50 duration-300">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <h1 className="text-3xl font-extrabold tracking-tight">Company Audit Log</h1>
+                        <p className="text-xs text-zinc-400 mt-1">Real-time activity trail across all team members, tasks, attendance, and approvals</p>
+                      </div>
 
-                                            {/* =================================================== */}
-                                            {/* VIEW: PERSONAL NOTEPAD (PRIVATE PER USER)           */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Chat' && (
-                                              <TeamChatView
-                                                isDark={isDark}
-                                                currentUser={currentUser}
-                                                members={members}
-                                              />
-                                            )}
+                      <div className="flex items-center gap-3">
+                        <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-zinc-200'
+                          }`}>
+                          {['ALL', 'TASK', 'ATTENDANCE', 'TIMEOFF', 'CLIENT', 'MEMBER', 'AUTH'].map(cat => (
+                            <button
+                              key={cat}
+                              onClick={() => { setAuditFilter(cat); setAuditPage(1); }}
+                              className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${auditFilter === cat ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-[#19181d] text-white font-bold') : 'text-zinc-400'
+                                }`}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
 
-                                            {activeTab === 'Notepad' && (
-                                              <NotepadView
-                                                isDark={isDark}
-                                                currentUser={currentUser}
-                                                members={members}
-                                              />
-                                            )}
-
-                                            {/* =================================================== */}
-                                            {/* VIEW: VIDEO MEETINGS (JITSI / 8x8.VC)              */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Meetings' && (
-                                              <MeetingsView
-                                                meetings={meetings}
-                                                members={members}
-                                                adminUsers={adminUsers}
-                                                currentUser={currentUser}
-                                                isDark={isDark}
-                                                onCreateMeeting={onCreateMeeting}
-                                                onJoinMeeting={onJoinMeeting}
-                                                onEndMeeting={onEndMeeting}
-                                                onDeleteMeeting={onDeleteMeeting}
-                                              />
-                                            )}
-
-                                            {/* =================================================== */}
-                                            {/* VIEW: ACCESS CONTROL & GOOGLE ALLOWLIST (ADMIN)     */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Access Control' && currentUser?.role === 'ADMIN' && (
-                                              <AccessControlView
-                                                adminUsers={adminUsers}
-                                                auditLogs={auditLogs}
-                                                currentUser={currentUser}
-                                                isDark={isDark}
-                                                googleClientId={googleClientId}
-                                                searchQuery={searchQuery}
-                                                onNavigateTab={navigateToTab}
-                                                onCreateAdminUser={onCreateAdminUser}
-                                                onUpdateUserAccess={onUpdateUserAccess}
-                                                onDeleteAdminUser={onDeleteAdminUser}
-                                              />
-                                            )}
-
-                                            {/* =================================================== */}
-                                            {/* VIEW 9: COMPANY AUDIT LOG (LIVE MONITORING)         */}
-                                            {/* =================================================== */}
-                                            {activeTab === 'Audit Log' && (
-                                              <div className="space-y-6 animate-in fade-in-50 duration-300">
-                                                <div className="flex flex-wrap items-center justify-between gap-4">
-                                                  <div>
-                                                    <h1 className="text-3xl font-extrabold tracking-tight">Company Audit Log</h1>
-                                                    <p className="text-xs text-zinc-400 mt-1">Real-time activity trail across all team members, tasks, attendance, and approvals</p>
-                                                  </div>
-
-                                                  <div className="flex items-center gap-3">
-                                                    <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-zinc-200'
-                                                      }`}>
-                                                      {['ALL', 'TASK', 'ATTENDANCE', 'TIMEOFF', 'CLIENT', 'MEMBER', 'AUTH'].map(cat => (
-                                                        <button
-                                                          key={cat}
-                                                          onClick={() => { setAuditFilter(cat); setAuditPage(1); }}
-                                                          className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${auditFilter === cat ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-[#19181d] text-white font-bold') : 'text-zinc-400'
-                                                            }`}
-                                                        >
-                                                          {cat}
-                                                        </button>
-                                                      ))}
-                                                    </div>
-
-                                                    {onRefreshData && (
-                                                      <button
-                                                        onClick={onRefreshData}
-                                                        className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md flex items-center gap-1.5"
-                                                      >
-                                                        <RotateCw className="w-3.5 h-3.5" />
-                                                        <span>Refresh</span>
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                </div>
+                        {onRefreshData && (
+                          <button
+                            onClick={onRefreshData}
+                            className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md flex items-center gap-1.5"
+                          >
+                            <RotateCw className="w-3.5 h-3.5" />
+                            <span>Refresh</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
                                                 <div className={`rounded-3xl border shadow-xl overflow-hidden ${isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
                                                   }`}>
@@ -2691,65 +2497,88 @@ export default function FluentaApp({
                                               </div>
                                             )}
                                           </Suspense>
-                                        </Page>
-          </PageTransition>
-                                </div>
+                                        </motion.div>
+          </AnimatePresence>
+        </div>
 
-                                {/* Mobile Bottom Floating App Dock with Spring Indicator */}
-                                <nav aria-label="Workspace navigation" className={`workspace-dock md:hidden shrink-0 px-2 py-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] rounded-2xl border backdrop-blur-2xl flex items-center justify-around gap-1 shadow-2xl ${isDark
-                                  ? 'bg-[#0e1015]/95 border-white/[0.1] text-zinc-400'
-                                  : 'bg-white/95 border-black/10 text-zinc-600'
-                                  }`}>
-                                  {(() => {
-                                    const preferredOrder = ['Overview', 'Tasks', 'Chat', 'Calendar'];
-                                    const picked = preferredOrder
-                                      .map((id) => navItems.find((n) => n.id === id))
-                                      .filter(Boolean);
-                                    const mobileTabs = picked.length >= 4
-                                      ? picked.slice(0, 4)
-                                      : [...picked, ...navItems.filter((n) => !picked.includes(n))].slice(0, 4);
-                                    return mobileTabs.map((item) => {
-                                      const Icon = item.icon;
-                                      const isActive = activeTab === item.id;
-                                      return (
-                                        <motion.button
-                                          key={item.id}
-                                          aria-current={isActive ? 'page' : undefined}
-                                          type="button"
-                                          whileTap={{ scale: 0.9 }}
-                                          onClick={() => setActiveTab(item.id)}
-                                          className={`relative flex-1 py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold transition-colors focus:outline-none ${isActive
-                                            ? isDark
-                                              ? 'text-white'
-                                              : 'text-indigo-700'
-                                            : 'hover:text-zinc-200'
-                                            }`}
-                                        >
-                                          {isActive && (
-                                            <motion.span
-                                              layoutId="mobile-nav-pill"
-                                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                                              className={`absolute inset-0 rounded-xl pointer-events-none ${isDark ? 'bg-indigo-600/25 border border-indigo-400/35' : 'bg-indigo-50 border border-indigo-200'
-                                                }`}
-                                            />
-                                          )}
-                                          <Icon className="relative z-10 w-4 h-4" />
-                                          <span className="relative z-10 truncate max-w-[64px]">{item.id}</span>
-                                        </motion.button>
-                                      );
-                                    });
-                                  })()}
-                                  <motion.button
-                                    type="button"
-                                    whileTap={{ scale: 0.9 }}
-                                    onClick={() => setMobileNavOpen(true)}
-                                    className="flex-1 py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold hover:text-zinc-200 focus:outline-none"
-                                  >
-                                    <Menu className="w-4 h-4" />
-                                    <span>More</span>
-                                  </motion.button>
-                                </nav>
-                              </div>
+        {/* Mobile Bottom Floating App Dock with Spring Indicator */}
+        <nav aria-label="Workspace navigation" className={`workspace-dock md:hidden shrink-0 px-2 py-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] rounded-2xl border backdrop-blur-2xl flex items-center justify-around gap-1 shadow-2xl ${isDark
+          ? 'bg-[#0e1015]/95 border-white/[0.1] text-zinc-400'
+          : 'bg-white/95 border-black/10 text-zinc-600'
+          }`}>
+          {(() => {
+            const preferredOrder = ['Overview', 'Tasks', 'Chat', 'Calendar'];
+            const picked = preferredOrder
+              .map((id) => navItems.find((n) => n.id === id))
+              .filter(Boolean);
+            const mobileTabs = picked.length >= 4
+              ? picked.slice(0, 4)
+              : [...picked, ...navItems.filter((n) => !picked.includes(n))].slice(0, 4);
+            return mobileTabs.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <motion.button
+                  key={item.id}
+                  aria-current={isActive ? 'page' : undefined}
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`relative flex-1 py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold transition-colors focus:outline-none ${isActive
+                    ? isDark
+                      ? 'text-white'
+                      : 'text-indigo-700'
+                    : 'hover:text-zinc-200'
+                    }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-nav-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                      className={`absolute inset-0 rounded-xl pointer-events-none ${isDark ? 'bg-indigo-600/25 border border-indigo-400/35' : 'bg-indigo-50 border border-indigo-200'
+                        }`}
+                    />
+                  )}
+                  <Icon className="relative z-10 w-4 h-4" />
+                  <span className="relative z-10 truncate max-w-[64px]">{item.id}</span>
+                </motion.button>
+              );
+            });
+          })()}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9 }}
+            onClick={() => setMobileNavOpen(true)}
+            className="flex-1 py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold hover:text-zinc-200 focus:outline-none"
+          >
+            <Menu className="w-4 h-4" />
+            <span>More</span>
+          </motion.button>
+        </nav>
+      </div>
+
+      <CommandPalette
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        isDark={isDark}
+        navItems={navItems}
+        tasks={scopedTasks}
+        clients={scopedClients}
+        members={scopedMembers}
+        onSelectTab={(tabId) => navigateToTab(tabId)}
+        onOpenTaskModal={effectiveHasPerm('manage_tasks') && onOpenTaskModal ? () => onOpenTaskModal() : null}
+        onOpenPostModal={effectiveHasPerm('manage_posts') && onOpenPostModal ? () => onOpenPostModal() : null}
+        onOpenEventModal={effectiveHasPerm('manage_events') && onOpenEventModal ? () => onOpenEventModal() : null}
+        onOpenContentMaster={effectiveHasPerm('view_posts') ? () => {
+          setPostViewMode('SHEET');
+          setActivePostSheet('CONTENT_MASTER');
+          navigateToTab('Post Tracker');
+        } : null}
+        onOpenTask={(t) => {
+          if (onOpenTaskModal) onOpenTaskModal(t);
+          else navigateToTab('Tasks', { search: t.title });
+        }}
+      />
     </div>
-                        );
+  );
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { JitsiMeeting } from '@jitsi/react-sdk';
-import { Copy, Check, PhoneOff, Video, ShieldAlert, Users } from 'lucide-react';
+import { Copy, Check, PhoneOff, Video, ShieldAlert, Users, ExternalLink } from 'lucide-react';
 import { api, getToken } from '../api/client';
 
 export default function VideoCallModal({
@@ -193,6 +193,39 @@ export default function VideoCallModal({
           <div className="h-full flex flex-col items-center justify-center text-white gap-3">
             <Video size={32} className="text-[#635BFF] animate-pulse" />
             <p className="text-xs text-white/60">Preparing encrypted room...</p>
+          </div>
+        ) : !hasJaaS ? (
+          <div className="h-full flex flex-col items-center justify-center p-6 text-center text-white">
+            <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#141122] p-8 space-y-5 shadow-2xl">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-[#635BFF] to-[#EC4899] flex items-center justify-center text-white shadow-lg">
+                <Video size={26} />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-extrabold tracking-tight">{meeting.title || roomName}</h3>
+                <p className="text-xs text-white/60 leading-relaxed">
+                  Public <span className="font-mono text-white/80">meet.jit.si</span> blocks embedded frames in browsers.
+                  Open this room in a new tab to join with full audio, video, and screen share.
+                </p>
+              </div>
+              <a
+                href={`https://meet.jit.si/${encodeURIComponent(roomName)}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  if (!joinedRef.current) {
+                    joinedRef.current = true;
+                    onParticipantJoin?.(roomName);
+                  }
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition"
+              >
+                <span>Join Meeting in New Tab</span>
+                <ExternalLink size={15} />
+              </a>
+              <div className="text-[11px] text-white/40 pt-1">
+                Room: <span className="font-mono text-white/65">{roomName}</span> • Add <span className="font-mono text-white/65">JAAS_TENANT</span> to embed calls directly in-app.
+              </div>
+            </div>
           </div>
         ) : (
           <JitsiMeeting

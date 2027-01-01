@@ -16,6 +16,12 @@ export const THEME_TEMPLATES = [
     swatches: ['#030408', '#1c1c22', '#0a84ff']
   },
   {
+    id: 'fuji-night',
+    name: 'Fuji Night',
+    subtitle: 'Twilight indigo, sakura mist & warm amber',
+    swatches: ['#12142b', '#1e2246', '#f59e0b']
+  },
+  {
     id: 'fluenta-light',
     name: 'Fluenta Light',
     subtitle: 'Crisp studio white & cool slate',
@@ -35,7 +41,7 @@ export const THEME_TEMPLATES = [
   }
 ];
 
-const DARK_TEMPLATES = new Set(['fluenta-dark', 'ios-glass']);
+const DARK_TEMPLATES = new Set(['fluenta-dark', 'ios-glass', 'fuji-night']);
 
 export const ThemeProvider = ({ children }) => {
   const themeMode = 'fluenta';
