@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronLeft, Calendar, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronLeft, Calendar, Sparkles, CheckCircle2, GanttChart, List } from 'lucide-react';
 
 const PROJECT_PALETTE = [
   { solid: '#6366f1', soft: 'rgba(99,102,241,0.18)', border: 'rgba(99,102,241,0.55)', text: '#a5b4fc', dot: '#818cf8' },
@@ -75,6 +75,9 @@ export default function DevTimelineView({
   const [personFilter, setPersonFilter] = useState('ALL');
   const [projectFilter, setProjectFilter] = useState('ALL');
   const [collapsedIds, setCollapsedIds] = useState({});
+  const [mobileViewMode, setMobileViewMode] = useState('strips'); // 'strips' | 'gantt'
+  const mobileScrollRefs = useRef({});
+  const mobileTrackRefs = useRef({});
   const [dragState, setDragState] = useState(null); // { projId, mId, mode: 'move'|'left'|'right', startX, origStart, origEnd, curStart, curEnd, trackWidth }
   const trackRefs = useRef({});
 
@@ -220,11 +223,12 @@ export default function DevTimelineView({
     });
   };
 
-  const startDrag = (e, proj, milestone, mode) => {
+  const startDrag = (e, proj, milestone, mode, customTrackEl = null) => {
     if (!canManage) return;
     e.stopPropagation();
-    const trackEl = trackRefs.current[proj.id];
-    const trackWidth = trackEl ? trackEl.getBoundingClientRect().width : 600;
+    const trackEl = customTrackEl || trackRefs.current[proj.id];
+    const measuredWidth = trackEl ? trackEl.getBoundingClientRect().width : 0;
+    const trackWidth = measuredWidth > 0 ? measuredWidth : 580;
     const startX = e.clientX;
     const origStart = milestone.startDate;
     const origEnd = milestone.endDate;
@@ -572,62 +576,310 @@ export default function DevTimelineView({
                     </div>
                   </div>
 
-                  {/* Mobile-Native Milestone List (< md) — never squishes Gantt columns */}
-                  {!isCollapsed && (
-                    <div className="timeline-milestones md:hidden divide-y divide-white/5">
-                      <div className={`px-4 py-2.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider ${muted} ${isDark ? 'bg-black/20' : 'bg-zinc-50'}`}>
-                        <span>Overall Progress</span>
-                        <span className="font-mono text-indigo-400">{proj.progress || 0}%</span>
-                      </div>
-                      {visibleMilestones.length === 0 ? (
-                        <div className={`px-4 py-6 text-center text-xs ${muted}`}>
-                          No milestones match this filter.
+                  {/* Mobile-Native Timeline (< md): Mini Gantt Strips (default) + Scrollable Gantt Toggle */}
+                  {!isCollapsed && (() => {
+                    const spanDays = Math.max(1, diffDays(proj.projStart, proj.projEnd) + 1);
+                    const projTodayPct = ((diffDays(proj.projStart, todayUtc) + 0.5) / spanDays) * 100;
+                    const getMiniCoords = (s, e) => {
+                      const left = Math.max(0, Math.min(96, (diffDays(proj.projStart, s) / spanDays) * 100));
+                      const rawW = ((Math.max(0, diffDays(s, e)) + 1) / spanDays) * 100;
+                      return { left, width: Math.max(6, Math.min(100 - left, rawW)) };
+                    };
+
+                    return (
+                      <div className="timeline-milestones md:hidden">
+                        {/* Mobile Sub-bar: Progress + Strips | Gantt Toggle */}
+                        <div className={`px-4 py-2 border-b flex items-center justify-between gap-2 ${hairline} ${isDark ? 'bg-black/20' : 'bg-zinc-50'}`}>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+                            Progress <span className="font-mono text-indigo-400 ml-1">{pct}%</span>
+                          </span>
+                          <div className={`inline-flex items-center p-0.5 rounded-full border ${isDark ? 'bg-black/35 border-white/10' : 'bg-white border-zinc-200'}`}>
+                            <button
+                              type="button"
+                              onClick={() => setMobileViewMode('strips')}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
+                                mobileViewMode === 'strips'
+                                  ? 'bg-indigo-500 text-white shadow-sm'
+                                  : muted
+                              }`}
+                            >
+                              <List className="w-3 h-3" />
+                              <span>Strips</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMobileViewMode('gantt');
+                                setTimeout(() => {
+                                  const el = mobileScrollRefs.current[proj.id];
+                                  if (el && todayPct >= 0 && todayPct <= 100) {
+                                    el.scrollLeft = Math.max(0, (el.scrollWidth * todayPct) / 100 - el.clientWidth * 0.35);
+                                  }
+                                }, 40);
+                              }}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
+                                mobileViewMode === 'gantt'
+                                  ? 'bg-indigo-500 text-white shadow-sm'
+                                  : muted
+                              }`}
+                            >
+                              <GanttChart className="w-3 h-3" />
+                              <span>Gantt</span>
+                            </button>
+                          </div>
                         </div>
-                      ) : (
-                        visibleMilestones.map((m) => {
-                          const st = m.status || (m.done ? 'done' : 'todo');
-                          const statusBadge =
-                            st === 'done'
-                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                              : st === 'in_progress'
-                                ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
-                                : 'bg-zinc-500/15 text-zinc-400 border-zinc-500/25';
-                          const statusText = st === 'done' ? 'Done' : st === 'in_progress' ? 'In Progress' : 'To Do';
-                          return (
-                            <div key={m.id} className="milestone-row px-4 py-3 flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <button
-                                  type="button"
-                                  disabled={!canManage}
-                                  onClick={() => canManage && handleCycleStatus(proj, m)}
-                                  className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${st === 'done'
-                                      ? 'bg-emerald-500 border-emerald-500 text-white'
-                                      : st === 'in_progress'
-                                        ? 'border-indigo-400 bg-indigo-500/20'
-                                        : 'border-zinc-500'
-                                    }`}
-                                  title="Cycle status"
-                                >
-                                  {st === 'done' && <CheckCircle2 className="w-3 h-3" />}
-                                </button>
-                                <div className="min-w-0">
-                                  <div className={`text-xs font-bold leading-snug ${st === 'done' ? 'line-through opacity-60' : ''}`}>
-                                    {m.label || m.title}
+
+                        {visibleMilestones.length === 0 ? (
+                          <div className={`px-4 py-6 text-center text-xs ${muted}`}>
+                            No milestones match this filter.
+                          </div>
+                        ) : mobileViewMode === 'strips' ? (
+                          /* Option 3: Zero-scroll Mini Gantt Strips */
+                          <div className={`divide-y ${isDark ? 'divide-white/[0.06]' : 'divide-zinc-200/70'}`}>
+                            {visibleMilestones.map((m) => {
+                              const st = m.status || (m.done ? 'done' : 'todo');
+                              const coords = getMiniCoords(m.startDate, m.endDate);
+                              const barColor =
+                                st === 'done'
+                                  ? '#10b981'
+                                  : st === 'in_progress'
+                                    ? proj.palette.solid
+                                    : isDark ? 'rgba(161,161,170,0.45)' : 'rgba(113,113,122,0.45)';
+                              const statusBadge =
+                                st === 'done'
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                  : st === 'in_progress'
+                                    ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
+                                    : 'bg-zinc-500/15 text-zinc-400 border-zinc-500/25';
+                              const statusText = st === 'done' ? 'Done' : st === 'in_progress' ? 'Live' : 'To Do';
+
+                              return (
+                                <div key={m.id} className="milestone-row px-4 py-3 space-y-2">
+                                  <div className="flex items-start justify-between gap-2.5">
+                                    <div className="flex items-start gap-2.5 min-w-0">
+                                      <button
+                                        type="button"
+                                        disabled={!canManage}
+                                        onClick={() => canManage && handleCycleStatus(proj, m)}
+                                        className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${st === 'done'
+                                          ? 'bg-emerald-500 border-emerald-500 text-white'
+                                          : st === 'in_progress'
+                                            ? 'border-indigo-400 bg-indigo-500/20'
+                                            : 'border-zinc-500'
+                                          }`}
+                                        title="Cycle status"
+                                      >
+                                        {st === 'done' && <CheckCircle2 className="w-3 h-3" />}
+                                      </button>
+                                      <div className="min-w-0">
+                                        <div className={`text-xs font-bold leading-snug ${st === 'done' ? 'line-through opacity-60' : ''}`}>
+                                          {m.label || m.title}
+                                        </div>
+                                        <div className={`text-[10px] mt-0.5 ${muted}`}>
+                                          {m.assignee || 'Team'} · {m.startDate ? fmtShort(m.startDate) : ''} – {m.endDate ? fmtShort(m.endDate) : ''}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border whitespace-nowrap shrink-0 ${statusBadge}`}>
+                                      {statusText}
+                                    </span>
                                   </div>
-                                  <div className={`text-[10px] mt-0.5 ${muted}`}>
-                                    {m.assignee || 'Team'} · {m.startDate ? fmtShort(m.startDate) : ''} – {m.endDate ? fmtShort(m.endDate) : ''}
+
+                                  {/* Full-width mini Gantt bar with shared Today line */}
+                                  <div className={`relative h-2 rounded-full overflow-hidden ${isDark ? 'bg-white/[0.06]' : 'bg-zinc-200/80'}`}>
+                                    {projTodayPct >= 0 && projTodayPct <= 100 && (
+                                      <div
+                                        style={{ left: `${projTodayPct}%` }}
+                                        className={`absolute top-0 bottom-0 w-px z-10 pointer-events-none ${isDark ? 'bg-white/65' : 'bg-zinc-900/60'}`}
+                                      />
+                                    )}
+                                    <div
+                                      style={{
+                                        left: `${coords.left}%`,
+                                        width: `${coords.width}%`,
+                                        backgroundColor: barColor
+                                      }}
+                                      className="absolute top-0 bottom-0 rounded-full transition-all duration-300"
+                                    />
                                   </div>
                                 </div>
-                              </div>
-                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border whitespace-nowrap shrink-0 ${statusBadge}`}>
-                                {statusText}
-                              </span>
+                              );
+                            })}
+                            <div className={`px-4 py-2 flex items-center justify-between text-[10px] font-mono ${muted}`}>
+                              <span>{fmtShort(proj.projStart)}</span>
+                              {projTodayPct >= 0 && projTodayPct <= 100 && (
+                                <span className={`font-sans font-bold ${isDark ? 'text-zinc-200' : 'text-zinc-800'}`}>▲ Today</span>
+                              )}
+                              <span>{fmtShort(proj.projEnd)}</span>
                             </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  )}
+                          </div>
+                        ) : (
+                          /* Option 1: Horizontally Scrollable Gantt with Week Ruler & Today Line */
+                          <div
+                            ref={(el) => { mobileScrollRefs.current[proj.id] = el; }}
+                            className="overflow-x-auto pb-2"
+                            style={{ WebkitOverflowScrolling: 'touch' }}
+                          >
+                            <div className="min-w-[680px]">
+                              {/* Week Ruler */}
+                              <div className={`relative h-8 border-b ${hairline} flex items-center ${isDark ? 'bg-black/15' : 'bg-zinc-50/80'}`}>
+                                {weekTicks.map((tick) => (
+                                  <div
+                                    key={tick.label}
+                                    style={{ left: `${tick.pct}%` }}
+                                    className={`absolute top-2 pl-1.5 text-[10px] font-bold whitespace-nowrap ${muted}`}
+                                  >
+                                    {tick.label}
+                                  </div>
+                                ))}
+                                {todayPct >= 0 && todayPct <= 100 && (
+                                  <div
+                                    style={{ left: `${todayPct}%` }}
+                                    className="absolute bottom-0 -translate-x-1/2 translate-y-1/2 z-20 px-1.5 py-0.5 rounded-full bg-white text-zinc-950 text-[9px] font-black shadow-md"
+                                  >
+                                    {todayUtc.getUTCDate()}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Gantt Tracks */}
+                              <div className={`relative divide-y ${isDark ? 'divide-white/[0.05]' : 'divide-zinc-200/60'}`}>
+                                {/* Grid lines + Today vertical line */}
+                                {weekTicks.map((tick) => (
+                                  <div
+                                    key={`grid-${tick.label}`}
+                                    style={{ left: `${tick.pct}%` }}
+                                    className={`absolute top-0 bottom-0 border-l pointer-events-none ${isDark ? 'border-white/[0.04]' : 'border-zinc-200/70'}`}
+                                  />
+                                ))}
+                                {todayPct >= 0 && todayPct <= 100 && (
+                                  <div
+                                    style={{ left: `${todayPct}%` }}
+                                    className="absolute top-0 bottom-0 w-px bg-white/50 z-10 pointer-events-none"
+                                  />
+                                )}
+
+                                {/* Overall Timeline Span Pill */}
+                                <div
+                                  ref={(el) => { mobileTrackRefs.current[proj.id] = el; }}
+                                  className="relative h-9 flex items-center"
+                                >
+                                  <div
+                                    style={{
+                                      left: `${summaryCoords.leftPct}%`,
+                                      width: `${Math.max(10, summaryCoords.widthPct)}%`,
+                                      borderColor: proj.palette.border,
+                                      backgroundColor: proj.palette.soft
+                                    }}
+                                    className="absolute h-5 rounded-full border"
+                                  />
+                                  <span
+                                    style={{
+                                      left: `${Math.max(2, summaryCoords.leftPct)}%`,
+                                      color: proj.palette.text
+                                    }}
+                                    className="relative z-10 px-2 text-[10px] font-bold whitespace-nowrap pointer-events-none"
+                                  >
+                                    {proj.doneCount}/{proj.totalCount} done · {totalSpanDays} days
+                                  </span>
+                                </div>
+
+                                {/* Milestone Bars (full title above bar, draggable/resizable pill below) */}
+                                {visibleMilestones.map((m) => {
+                                  const isDraggingThis = dragState && dragState.projId === proj.id && dragState.mId === m.id;
+                                  const activeStart = isDraggingThis ? dragState.curStart : m.startDate;
+                                  const activeEnd = isDraggingThis ? dragState.curEnd : m.endDate;
+                                  const st = m.status || (m.done ? 'done' : 'todo');
+                                  const coords = getBarCoords(activeStart, activeEnd);
+                                  const avatarColor = avatarColorMap[String(m.assignee || '').toLowerCase()] || proj.palette.solid;
+                                  const barBg =
+                                    st === 'done'
+                                      ? '#10b981'
+                                      : st === 'in_progress'
+                                        ? proj.palette.solid
+                                        : isDark ? '#1e2235' : '#e4e4e7';
+                                  const barText =
+                                    st === 'done' || st === 'in_progress'
+                                      ? '#ffffff'
+                                      : isDark ? '#e4e7ef' : '#27272a';
+                                  const labelLeftPct = Math.max(1, Math.min(coords.leftPct, 72));
+
+                                  return (
+                                    <div key={m.id} className="relative h-[54px] flex flex-col justify-center">
+                                      {coords.visible && (
+                                        <>
+                                          {/* Readable title positioned right above the bar — never truncated by narrow pills */}
+                                          <div
+                                            style={{ left: `${labelLeftPct}%` }}
+                                            className={`absolute top-1.5 z-10 flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap pointer-events-none ${
+                                              isDark ? 'text-zinc-200' : 'text-zinc-800'
+                                            }`}
+                                          >
+                                            <span className={st === 'done' ? 'line-through opacity-65' : ''}>
+                                              {m.label || m.title}
+                                            </span>
+                                            <span className={`text-[9px] font-mono ${muted}`}>
+                                              {fmtShort(activeStart)}{activeEnd > activeStart ? ` – ${fmtShort(activeEnd)}` : ''}
+                                            </span>
+                                          </div>
+
+                                          {/* Draggable & resizable bar */}
+                                          <div
+                                            onPointerDown={(e) => startDrag(e, proj, m, 'move', mobileTrackRefs.current[proj.id])}
+                                            onDoubleClick={(e) => {
+                                              e.stopPropagation();
+                                              if (canManage) handleCycleStatus(proj, m);
+                                            }}
+                                            style={{
+                                              left: `${coords.leftPct}%`,
+                                              width: `${Math.max(8, coords.widthPct)}%`,
+                                              backgroundColor: barBg,
+                                              color: barText,
+                                              borderColor: isDraggingThis
+                                                ? '#ffffff'
+                                                : st === 'todo'
+                                                  ? proj.palette.border
+                                                  : 'transparent',
+                                              touchAction: canManage ? 'none' : 'auto'
+                                            }}
+                                            className={`absolute bottom-1.5 h-6 rounded-full border px-1 flex items-center gap-1 text-[10px] font-bold shadow-sm ${
+                                              canManage ? 'cursor-grab active:cursor-grabbing' : ''
+                                            } ${isDraggingThis ? 'z-30 shadow-xl ring-2 ring-white/40 scale-[1.03]' : 'z-10'}`}
+                                            title={`${m.label || m.title} (${fmtShort(activeStart)} – ${fmtShort(activeEnd)})`}
+                                          >
+                                            {canManage && (
+                                              <span
+                                                onPointerDown={(e) => startDrag(e, proj, m, 'left', mobileTrackRefs.current[proj.id])}
+                                                className="w-2.5 h-full -ml-1 cursor-ew-resize shrink-0"
+                                                aria-label="Resize start date"
+                                              />
+                                            )}
+                                            <span
+                                              style={{ backgroundColor: avatarColor }}
+                                              className="w-4 h-4 rounded-full text-white text-[8px] font-black flex items-center justify-center shrink-0"
+                                            >
+                                              {getInitials(m.assignee || 'T')}
+                                            </span>
+                                            {canManage && (
+                                              <span
+                                                onPointerDown={(e) => startDrag(e, proj, m, 'right', mobileTrackRefs.current[proj.id])}
+                                                className="w-2.5 h-full -mr-1 ml-auto cursor-ew-resize shrink-0"
+                                                aria-label="Resize end date"
+                                              />
+                                            )}
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Desktop Date Ruler + Timeline Grid (md+) */}
                   <div className="hidden md:block overflow-x-auto">
