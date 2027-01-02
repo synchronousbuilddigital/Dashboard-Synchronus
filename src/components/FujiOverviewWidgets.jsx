@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Flame, CheckCircle2 } from 'lucide-react';
 import AnimatedNumber from './AnimatedNumber';
 
@@ -74,30 +74,40 @@ const PETALS = [
  * Atmospheric living Mount Fuji / Sakura hero banner for the `fuji-night` theme.
  */
 export function FujiHeroBanner({ userName = 'Team', dateLabel = '', rightSlot = null }) {
-  const pal = useMemo(() => getTimePalette(), []);
+  const [hourTick, setHourTick] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const id = setInterval(() => {
+      const h = new Date().getHours();
+      setHourTick((prev) => (prev === h ? prev : h));
+    }, 60000);
+    return () => clearInterval(id);
+  }, []);
+  const pal = useMemo(() => getTimePalette(), [hourTick]);
   const firstName = String(userName || 'Team').split(' ')[0];
 
   return (
     <div
-      className="relative rounded-3xl border border-violet-200/15 overflow-hidden shadow-2xl min-h-[156px] sm:min-h-[176px] flex flex-col justify-between p-5 sm:p-7"
+      className="relative rounded-3xl border border-violet-200/15 overflow-hidden shadow-2xl min-h-[140px] sm:min-h-[164px] flex flex-col justify-between p-5 sm:p-7"
       style={{
         background: `linear-gradient(180deg, ${pal.skyFrom} 0%, ${pal.skyMid} 58%, ${pal.skyTo} 100%)`
       }}
     >
-      {/* Twinkling stars */}
-      <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
+      {/* Crisp round twinkling stars (CSS dots so they never stretch on wide screens) */}
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
         {STARS.map((s, i) => (
-          <circle
+          <span
             key={i}
-            cx={s.x}
-            cy={s.y}
-            r={s.r * 0.22}
-            fill="#ffffff"
-            className="fuji-star"
-            style={{ animationDelay: s.d }}
+            className="fuji-star absolute rounded-full bg-white"
+            style={{
+              left: `${s.x}%`,
+              top: `${(s.y / 60) * 100}%`,
+              width: `${Math.round(s.r * 2.2)}px`,
+              height: `${Math.round(s.r * 2.2)}px`,
+              animationDelay: s.d
+            }}
           />
         ))}
-      </svg>
+      </div>
 
       {/* Glowing moon / sun */}
       <div

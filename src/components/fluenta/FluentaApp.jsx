@@ -973,17 +973,19 @@ export default function FluentaApp({
                 {activeTab === 'Overview' && (
                   <div className="space-y-5 sm:space-y-6">
                     {themeTemplate === 'fuji-night' && (
-                      <FujiHeroBanner
-                        userName={currentUser?.name || 'Team'}
-                        dateLabel={`${nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} • Live metrics across ${scopedMembers.length} team members and ${scopedClients.length} client brands`}
-                        rightSlot={
-                          <>
+                      <div className="space-y-3">
+                        <FujiHeroBanner
+                          userName={currentUser?.name || 'Team'}
+                          dateLabel={`${nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} • Live metrics across ${scopedMembers.length} team members and ${scopedClients.length} client brands`}
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2 flex-wrap">
                             {currentUser?.role === 'ADMIN' && (
                               <select
                                 value={adminViewDept}
                                 onChange={(e) => setAdminViewDept(e.target.value)}
                                 title="Switch Admin Dashboard Role View"
-                                className="px-3 py-2 rounded-full text-xs font-bold border border-white/15 bg-black/30 backdrop-blur-md text-violet-100 outline-none cursor-pointer"
+                                className="px-3.5 py-2 rounded-full text-xs font-bold border border-white/10 bg-[#141724] text-violet-100 outline-none cursor-pointer hover:border-white/20 transition-colors"
                               >
                                 <option value="EXECUTIVE" className="bg-[#151835]">Admin: All 3 Roles</option>
                                 <option value="TECH" className="bg-[#151835]">Preview: Tech Only</option>
@@ -991,10 +993,12 @@ export default function FluentaApp({
                                 <option value="SOCIAL MEDIA" className="bg-[#151835]">Preview: Social Media Only</option>
                               </select>
                             )}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
                             {effectiveHasPerm('manage_tasks') && (
                               <button
                                 onClick={() => onOpenTaskModal()}
-                                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white"
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-white/10 bg-white/[0.06] hover:bg-white/[0.12] text-white transition-colors"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span>New Task</span>
@@ -1003,15 +1007,15 @@ export default function FluentaApp({
                             {(effectiveHasPerm('view_posts') || effectiveHasPerm('manage_posts')) && (
                               <button
                                 onClick={onOpenPostModal}
-                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-sm flex items-center gap-1.5"
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-sm flex items-center gap-1.5 transition-colors"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span>Track Post</span>
                               </button>
                             )}
-                          </>
-                        }
-                      />
+                          </div>
+                        </div>
+                      </div>
                     )}
                     {themeTemplate !== 'fuji-night' && (
                     <div className="overview-intro flex flex-col sm:flex-row sm:items-center justify-between gap-3">
