@@ -976,7 +976,7 @@ export default function FluentaApp({
                       <div className="space-y-3">
                         <FujiHeroBanner
                           userName={currentUser?.name || 'Team'}
-                          dateLabel={`${nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} • Live metrics across ${scopedMembers.length} team members and ${scopedClients.length} client brands`}
+                          dateLabel={`${nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} • ${nowClock.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}
                         />
                         <div className="flex flex-wrap items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -1030,7 +1030,7 @@ export default function FluentaApp({
                           )}
                         </div>
                         <p className="hidden md:block text-xs text-zinc-400 mt-1">
-                          Live metrics across {scopedMembers.length} team members and {scopedClients.length} client brands
+                          {nowClock.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} • {nowClock.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                         </p>
                       </div>
 
